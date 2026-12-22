@@ -98,3 +98,9 @@ docker compose down -v
 docker compose build --no-cache
 docker compose up --build -d
 ```
+
+## License
+
+This project is licensed under the Apache License, Version 2.0 (see [LICENSE](LICENSE)).
+Third-party files in this repository are not covered by the Apache License;
+[NOTICE](NOTICE) lists each of these files with its source and the terms that apply to it.

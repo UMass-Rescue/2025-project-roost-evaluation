@@ -1,0 +1,86 @@
+2025 Project Roost Evaluation
+Copyright 2025-2026 UMass Rescue Lab
+
+This project is licensed under the Apache License, Version 2.0 (see LICENSE),
+except for the third-party files listed below, which are not covered by the
+Apache License. Each section states the source of its files and the terms, if
+any, that apply to them.
+
+--------------------------------------------------------------------------------
+ThreatExchange (https://github.com/facebook/ThreatExchange)
+--------------------------------------------------------------------------------
+
+hma/resources/patches/hma.patch is a patch to ThreatExchange source code and
+contains excerpts of that code.
+
+hma/omm_config.py is adapted from ThreatExchange's
+hasher-matcher-actioner/reference_omm_configs/development_omm_config.py.
+
+The following images in hma/image/resources/images/ are unmodified copies of
+files in ThreatExchange:
+
+  From pdq/data/bridge-mods/:
+    aaa-orig.jpg, blur-a-little.jpg, blur-a-lot.jpg, high-contrast.jpg,
+    high-saturation.jpg, sharpen-a-little.jpg, sharpen-a-lot.jpg,
+    shrink-a-little.jpg, shrink-a-lot.jpg, square-128x128.jpg,
+    square-256x256.jpg, square-512x512.jpg
+
+  From pdq/data/reg-test-input/dih/:
+    bridge-1-original.jpg, bridge-2-rotate-90.jpg, bridge-3-rotate-180.jpg,
+    bridge-4-rotate-270.jpg, bridge-5-flipx.jpg, bridge-6-flipy.jpg,
+    bridge-7-flip-plus-1.jpg, bridge-8-flip-minus-1.jpg
+
+The patch, the configuration file and the images listed in this section are
+covered by the ThreatExchange license:
+
+BSD License
+
+For ThreatExchange software
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+ * Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+ * Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+ * Neither the name Facebook nor the names of its contributors may be used to
+   endorse or promote products derived from this software without specific
+   prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--------------------------------------------------------------------------------
+Labeled Faces in the Wild
+--------------------------------------------------------------------------------
+
+The following images in hma/image/resources/images/ are from the Labeled Faces
+in the Wild dataset:
+
+  Barbara_Walters_0001.jpg to Barbara_Walters_0004.jpg
+  Christopher_Walken_0001.jpg to Christopher_Walken_0004.jpg
+  Claire_Danes_0001.jpg to Claire_Danes_0003.jpg
+
+  Gary B. Huang, Manu Ramesh, Tamara Berg, and Erik Learned-Miller. Labeled
+  Faces in the Wild: A Database for Studying Face Recognition in Unconstrained
+  Environments. Technical Report 07-49, University of Massachusetts, Amherst,
+  October 2007. https://people.cs.umass.edu/~elm/papers/lfw.pdf
+
+These images are photographs collected from the web. Their copyright remains
+with the original copyright holders, and they are not covered by the Apache
+License, Version 2.0. They are included only as test data for the image
+evaluation.

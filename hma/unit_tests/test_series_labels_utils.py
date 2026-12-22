@@ -55,15 +55,10 @@ class TestFindSeries:
         assert video_labels.find_video_series(Path("vids"))["s1"] == ["vids/s1/a.mp4", "vids/s1/b.mp4"]
         assert video_labels.get_video_files(Path("vids")) == ["vids/s1/a.mp4", "vids/s1/b.mp4"]
 
-    def test_paths_inside_the_label_root_become_relative(self, tmp_path):
-        touch(tmp_path, "vids/s1/a.mp4", "vids/s1/b.mp4")
-        series = shared.find_series(tmp_path / "vids", shared.VIDEO_EXTENSIONS, tmp_path)
-        assert series == {"s1": ["./vids/s1/a.mp4", "./vids/s1/b.mp4"]}
-
-    def test_paths_outside_the_label_root_stay_absolute(self, tmp_path):
-        touch(tmp_path, "s1/a.mp4", "s1/b.mp4")
-        series = shared.find_series(tmp_path, shared.VIDEO_EXTENSIONS, tmp_path / "elsewhere")
-        assert series["s1"][0] == (tmp_path / "s1/a.mp4").as_posix()
+    def test_paths_can_be_relative_to_the_series_root(self, tmp_path):
+        touch(tmp_path, "vids/s1/a.mp4", "vids/s1/sub/b.mp4")
+        series = shared.find_series(tmp_path / "vids", shared.VIDEO_EXTENSIONS, relative=True)
+        assert series == {"s1": ["s1/a.mp4", "s1/sub/b.mp4"]}
 
     def test_no_series_is_an_error(self, tmp_path):
         touch(tmp_path, "s1/a.mp4")
@@ -71,47 +66,35 @@ class TestFindSeries:
             video_labels.find_video_series(tmp_path)
 
 
-class TestEnsureLabelsFile:
-    def build(self, tmp_path, labels_path=None):
-        return shared.ensure_labels_file(
-            labels_path or tmp_path / "given.json",
-            tmp_path / "media",
-            shared.IMAGE_EXTENSIONS,
-            tmp_path / "labels" / "default.json",
-            tmp_path,
-        )
-
-    def test_an_existing_labels_file_is_used(self, tmp_path):
-        given = tmp_path / "given.json"
-        given.write_text("{}")
-        assert self.build(tmp_path) == given
-
-    def test_an_existing_default_is_used_when_the_given_one_is_missing(self, tmp_path):
-        default = tmp_path / "labels" / "default.json"
-        default.parent.mkdir()
-        default.write_text("{}")
-        assert self.build(tmp_path) == default
-
-    def test_labels_are_built_from_series_folders(self, tmp_path):
-        touch(tmp_path, "media/s1/a.png", "media/s1/b.png")
-        built = self.build(tmp_path)
-        assert built == tmp_path / "labels" / "default.json"
-        assert json.loads(built.read_text()) == {"s1": ["./media/s1/a.png", "./media/s1/b.png"]}
-
-    def test_flat_input_without_labels_is_an_error(self, tmp_path):
-        touch(tmp_path, "media/a.png")
-        with pytest.raises(ValueError, match="appear flat"):
-            self.build(tmp_path)
-
-
 class TestImageLabels:
-    def test_the_checked_in_labels_are_found_when_none_are_given(self, tmp_path):
-        images = image_labels._IMAGE_ROOT / "resources" / "images"
-        found = image_labels.ensure_labels_file(tmp_path / "none.json", images)
-        assert found == image_labels._IMAGE_ROOT / "resources/labels/images_series_labels.json"
-        assert found.exists()
+    @pytest.fixture(autouse=True)
+    def no_labels_path(self, monkeypatch):
+        monkeypatch.delenv("LABELS_PATH", raising=False)
 
-    def test_a_given_labels_file_wins(self, tmp_path):
-        given = tmp_path / "given.json"
-        given.write_text("{}")
-        assert image_labels.ensure_labels_file(given, tmp_path) == given
+    def test_the_bundled_images_use_the_bundled_labels(self, tmp_path):
+        found = image_labels.labels_path(image_labels.BUNDLED_IMAGE_DIR, tmp_path)
+        assert found == image_labels.BUNDLED_LABELS and found.exists()
+        assert not list(tmp_path.iterdir())
+
+    def test_the_bundled_labels_name_images_relative_to_their_folder(self):
+        names = sum(json.loads(image_labels.BUNDLED_LABELS.read_text()).values(), [])
+        assert all((image_labels.BUNDLED_IMAGE_DIR / name).is_file() for name in names)
+
+    def test_a_given_labels_file_wins(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("LABELS_PATH", str(tmp_path / "given.json"))
+        assert image_labels.labels_path(image_labels.BUNDLED_IMAGE_DIR, tmp_path) == tmp_path / "given.json"
+
+    def test_other_folders_get_labels_built_into_the_results_folder(self, tmp_path):
+        touch(tmp_path, "media/s1/a.png", "media/s1/b.png", "media/s2/c.png", "media/loose.png")
+        built = image_labels.labels_path(tmp_path / "media", tmp_path / "results")
+        assert built == tmp_path / "results" / image_labels.BUILT_LABELS_FILENAME
+        assert json.loads(built.read_text()) == {"s1": ["s1/a.png", "s1/b.png"]}
+
+    def test_a_flat_folder_needs_a_labels_file(self, tmp_path):
+        touch(tmp_path, "media/a.png", "media/b.png")
+        with pytest.raises(ValueError, match="set LABELS_PATH"):
+            image_labels.labels_path(tmp_path / "media", tmp_path / "results")
+
+    def test_an_image_is_named_by_its_path_in_the_image_folder(self, tmp_path):
+        assert shared.relative_name(tmp_path / "media/s1/a.png", tmp_path / "media") == "s1/a.png"
+        assert shared.relative_name("media/a.png", Path("./media")) == "a.png"

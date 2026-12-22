@@ -4,7 +4,7 @@ import csv
 from typing import Dict, List, Set, Tuple, Optional
 
 from hma.metrics.common import (
-    load_and_validate_data, ensure_output_dir, normalize_pairwise_path,
+    load_and_validate_data, ensure_output_dir, normalize_path,
     load_labels, load_anon_id_map
 )
 from hma.metrics.retrieval_pr import load_retrieval_results_csv, closest_matches
@@ -29,8 +29,8 @@ def build_rankings(
         d = item["distance"]
         a_src = id_to_path.get(a_raw, a_raw) if id_to_path else a_raw
         b_src = id_to_path.get(b_raw, b_raw) if id_to_path else b_raw
-        a = normalize_pairwise_path(a_src)
-        b = normalize_pairwise_path(b_src)
+        a = normalize_path(a_src)
+        b = normalize_path(b_src)
 
         if a == b:
             continue
@@ -185,7 +185,7 @@ def compute_map_from_rankings(
     rankings maps each query path to its neighbors as (path, value) tuples, best
     first; only the order matters, so the value may be a distance or a score. Paths
     must be normalized the same way as the labels' paths (see
-    common.normalize_pairwise_path). A query's own entry is ignored.
+    common.normalize_path). A query's own entry is ignored.
     """
     max_k = max(len(v) for v in series_to_images.values())
     series_to_map = compute_series_map(series_to_images, rankings, max_k)

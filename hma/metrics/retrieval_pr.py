@@ -16,7 +16,7 @@ except ImportError:
 from hma.metrics.common import (
     load_labels,
     load_anon_id_map,
-    normalize_pairwise_path,
+    normalize_path,
     ensure_output_dir,
     build_image_to_series_map,
 )
@@ -87,13 +87,13 @@ def closest_matches(
     """
     ranked: Dict[str, List[Tuple[str, float]]] = {}
     for query_id, matches in results_by_query.items():
-        query = normalize_pairwise_path(id_to_path.get(query_id, query_id) if id_to_path else query_id)
+        query = normalize_path(id_to_path.get(query_id, query_id) if id_to_path else query_id)
         closest: Dict[str, float] = {}
         for match in matches:
             path = content_id_to_image.get(str(match["bank_content_id"]))
             if path is None:
                 continue
-            image = normalize_pairwise_path(path)
+            image = normalize_path(path)
             if image != query and match["distance"] < closest.get(image, float("inf")):
                 closest[image] = match["distance"]
         ranked[query] = sorted(closest.items(), key=lambda item: item[1])

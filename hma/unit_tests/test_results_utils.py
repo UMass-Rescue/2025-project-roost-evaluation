@@ -1,6 +1,7 @@
 """Tests for hma.results_utils (result CSV writing, content-id mapping, anonymisation)."""
 
 import csv
+import json
 
 import pytest
 
@@ -64,6 +65,22 @@ def test_write_results_pairwise_unwraps_distance_and_drops_missing():
     rows = _rows(results_utils.write_results(results, "pairwise_clip_float_compare.csv"))
     assert len(rows) == 1
     assert rows[0]["distance"] == "0.05" and rows[0]["matched"] == "True"
+
+
+def test_write_results_names_paths_relative_to_a_root(monkeypatch):
+    monkeypatch.setenv("DEANONYMIZE_IMAGE_PATHS", "1")
+    results = [{"image1": "/data/imgs/s/a.jpg", "image2": "/data/imgs/b.jpg", "matched": True, "distance": 0.1}]
+    rows = _rows(results_utils.write_results(results, "pairwise_clip_float_compare.csv", root="/data/imgs"))
+    assert (rows[0]["image1"], rows[0]["image2"]) == ("s/a.jpg", "b.jpg")
+    relative = [{"image": "imgs/s/a.jpg", "k": 1, "matches": [{"bank_content_id": 3, "distance": "0.0"}]}]
+    rows = _rows(results_utils.write_results(relative, "topk_e.csv", root="./imgs"))
+    assert [r["image"] for r in rows] == ["s/a.jpg"]
+
+
+def test_the_anonymisation_map_keeps_relative_paths_as_given(results_env):
+    results_utils.write_results([{"image": "s/a.jpg", "k": 1, "matches": []}], "topk_d.csv")
+    stored = json.loads((results_env / "anon.json").read_text())
+    assert list(stored) == ["s/a.jpg"]  # not resolved against the working directory
 
 
 def test_anonymisation_ids_are_stable_across_calls():

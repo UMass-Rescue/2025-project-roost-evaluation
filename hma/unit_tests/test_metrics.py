@@ -71,7 +71,7 @@ class TestClassifyPairs:
         assert classify_pairs_by_series(SERIES, pairs) == [(0.1, True), (0.8, False)]
 
     def test_skips_items_outside_every_series_and_normalises_paths(self):
-        pairs = [("./a1", "/a2", 0.1), ("a1", "unlabelled", 0.4)]
+        pairs = [("./a1", "a2", 0.1), ("a1", "unlabelled", 0.4)]
         assert classify_pairs_by_series(SERIES, pairs) == [(0.1, True)]
 
     def test_items_can_be_taken_exactly_as_they_are(self):

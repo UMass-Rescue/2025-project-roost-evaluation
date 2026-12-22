@@ -5,7 +5,8 @@ from typing import Iterable
 
 
 def _canonicalize_path(path_str: str) -> str:
-    return Path(path_str).resolve().as_posix()
+    # Not resolved, so that a path relative to an evaluation's input folder keeps its form
+    return Path(os.path.normpath(path_str)).as_posix()
 
 
 class PathIdStore:

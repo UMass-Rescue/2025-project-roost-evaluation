@@ -50,50 +50,54 @@ individual suites, recomputing the metrics) are listed in
 
 ### Run on other images
 
-Set `IMAGE_INPUT_DIR` to a folder of images and `LABELS_PATH` to a [labels file](#labels-file) that
-groups them into series. Set `LABELS_PATH` whenever `IMAGE_INPUT_DIR` is set: without it, the
-evaluation reads the labels file of the bundled test images. For a folder `my_images/` in the
-repository root, with its labels file in the same folder:
+Set `IMAGE_INPUT_DIR` to a folder of images. The run takes the [series](#labels-file) of the images
+from one of two places:
+
+- **Series subfolders:** when `LABELS_PATH` is not set, each subfolder directly inside the image
+  folder that holds at least two images, at any depth below it, is one series, named after the
+  subfolder. Images outside such a
+  subfolder are uploaded and queried but belong to no series: mAP counts them as wrong matches, and
+  the precision-recall file and the distance distribution leave out every pair that contains one.
+  The run writes the series it found to `series_labels.json` in its results folder.
+- **A labels file:** `LABELS_PATH` names a [labels file](#labels-file), for example for a folder
+  without subfolders.
+
+For a folder `my_images/` in the repository root:
 
 ```bash
+docker compose run --rm -e EVAL_MODE=test -e IMAGE_INPUT_DIR=/build/my_images evaluation
+
+# The same folder with a labels file in it
 docker compose run --rm -e EVAL_MODE=test \
   -e IMAGE_INPUT_DIR=/build/my_images \
   -e LABELS_PATH=/build/my_images/labels.json \
   evaluation
 ```
 
-When the labels file names paths that the run did not record, the metric lines print
-`✗ Validation failed: the following labeled images are not present in pairwise results`, no metric
-files are written, and the exit status is still 0. Issue
-[#66](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/66) tracks removing
-these restrictions.
+Before uploading any image, the run checks the series. When the image folder does not exist, when
+`LABELS_PATH` is not set and no subfolder holds at least two images, when a series in the labels file
+holds fewer than two images, or when the labels file names an image that is not in the image folder,
+the run prints a line that begins with `✗ Cannot use the labels` and exits with status 1.
 
 ### Labels file
 
 A *series* is a group of images that the matching system is expected to recognize as similar, for
 example several photographs of the same person, one scene under rotations and flips, or one image
 under different filters. A labels file maps each series name to its images, and each series must
-contain at least two images. The series are the ground truth of every metric. The evaluation checks
-the file after the test suites have run; when the file is missing or invalid, it prints
-`✗ Cannot calculate metrics` and writes no metric files.
+contain at least two images. The series are the ground truth of every metric.
 
 ```json
 {
-  "scene": ["my_images/scene-1.jpg", "my_images/scene-2.jpg"],
-  "person": ["my_images/person-1.jpg", "my_images/person-2.jpg", "my_images/person-3.jpg"]
+  "scene": ["scene-1.jpg", "scene-2.jpg"],
+  "person": ["people/person-1.jpg", "people/person-2.jpg", "people/person-3.jpg"]
 }
 ```
 
-Each image must be named by the path the evaluation records for it:
-
-- **In Docker** (recommended): the path relative to the repository root, as in the example above.
-- **On the host** (`IMAGE_INPUT_DIR=/abs/path/my_images LABELS_PATH=... make run-evaluation`): the
-  absolute path of the image, for example `/home/analyst/2025-project-roost-evaluation/my_images/scene-1.jpg`.
-
-A folder whose path contains a `resources/` folder is an exception: the evaluation shortens such
-paths to start at `resources/`. The bundled labels file,
+Each image is named by its path relative to the image folder (`IMAGE_INPUT_DIR`), so one labels
+file serves a run in Docker and a run on the host. The bundled labels file,
 [image/resources/labels/images_series_labels.json](image/resources/labels/images_series_labels.json),
-therefore lists its images as `./resources/images/...`.
+names the bundled images in this way. The result files and the `content_id_to_image_*.json` files
+name images in the same way.
 
 ## Unit tests
 
@@ -116,7 +120,7 @@ A full evaluation (`EVAL_MODE=test`) writes its results to
 | `pairwise_<signal_type>_compare.csv` | The distance between every pair of images |
 | `topk_test_<signal_type>_results.csv` | The top-k matches of each image, for each k up to `MAX_K` |
 | `threshold_test_<signal_type>_results.csv` | The matches of each image at each threshold of the sweep |
-| `content_id_to_image_<signal_type>.json` | The mapping from HMA content IDs to images, with the real file paths |
+| `content_id_to_image_<signal_type>.json` | The mapping from HMA content IDs to images, named by their paths relative to the image folder |
 | `map_by_series_<signal_type>_results.csv` | Mean average precision (mAP) for each series at each k |
 | `precision_recall_<signal_type>_results.csv` | Precision, recall and the true-positive, false-positive and false-negative counts at 200 distance thresholds spread over the observed distances |
 | `precision_recall_<signal_type>_curve.png` | The precision-recall curve |
@@ -124,8 +128,10 @@ A full evaluation (`EVAL_MODE=test`) writes its results to
 
 The mAP is computed from the top-k file and the content ID mapping. When the mapping is missing,
 unreadable or empty, the mAP line prints `✗ Cannot read the content ID mapping` or
-`✗ The content ID mapping ... is not a non-empty JSON object`, no mAP file is written, the other
-metric files are still written, and the exit status is 0.
+`✗ The content ID mapping ... is not a non-empty JSON object` and no mAP file is written. When any
+metric file cannot be written, the run still writes the other metric files, then prints
+`✗ Not every metric file was written` and exits with status 1. A failure to create the bank in HMA
+also ends the run with status 1.
 
 The precision-recall file and the distance distribution are the inputs for choosing a match
 threshold: the root [README.md](../README.md#run-on-other-data-and-choose-thresholds) explains how.
@@ -207,7 +213,7 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | Variable | Effect | Default |
 | --- | --- | --- |
 | `IMAGE_INPUT_DIR` | Folder of images to evaluate | `hma/image/resources/images/` |
-| `LABELS_PATH` | Labels file that groups the images into series | `hma/image/resources/labels/images_series_labels.json` |
+| `LABELS_PATH` | Labels file that groups the images into series | The bundled labels file for the bundled images; for any other folder, labels built from its series subfolders ([Run on other images](#run-on-other-images)) |
 | `BANK_NAME` | Bank to create in HMA | `TEST_BANK_DATA` |
 | `SIGNAL_TYPE` | Signal used for matching: `clip_float`, or `clip` once enabled ([Signal types](#signal-types)) | `clip_float` |
 | `MAX_K` | Largest k of the top-k suite | The number of images in the largest series of the labels file, plus one for the query's own match (13 for the bundled images) |
@@ -215,12 +221,14 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | `THRESHOLD_STEP` | Step of the threshold suite | `0.2` for `clip_float`, `20` for `clip` |
 | `INDEX_WAIT_TIMEOUT` | Seconds to wait until HMA's lookups find the uploaded images before the run exits with status 1 | `180` |
 | `HMA_HOST`, `HMA_PORT` | HMA address. Docker Compose sets `hma-app` and `5100`; the `make` targets set `localhost` and `5005` | `host.docker.internal`, `5005` |
-| `DEANONYMIZE_IMAGE_PATHS` | `1` writes real file paths into the CSV result files instead of anonymous identifiers; this also applies to video paths | anonymization on |
+| `DEANONYMIZE_IMAGE_PATHS` | `1` writes file paths into the CSV result files instead of anonymous identifiers: image paths relative to the image folder, and video paths as the video evaluation finds them | anonymization on |
 | `ANON_ID_MAP_FILEPATH` | File that stores the mapping from file paths to anonymous identifiers, read before a run and updated after it | `OUTPUT_DIR/file_to_id_map/anon_id_map.json` |
 
-The mapping file, the `content_id_to_*.json` files and the image evaluation's logs contain the real
-file paths of the evaluated images and videos and are not to be shared
-([#51](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/51)).
+The mapping file, the `content_id_to_*.json` and `series_labels.json` files and the image
+evaluation's logs contain the file paths of the evaluated images and videos and are not to be shared
+([#51](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/51)). The mapping file
+names images by their paths relative to the image folder, so two images with the same relative path
+in different image folders receive the same anonymous identifier.
 
 ## Troubleshooting
 

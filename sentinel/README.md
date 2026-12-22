@@ -13,7 +13,7 @@ The services must be running before any command below: complete "Start the servi
 
 - **Repository:** https://github.com/UMass-Rescue/sentinel-api
 - **Commit:** pinned in `sentinel-app.build.context` in `docker-compose.yaml`, currently
-  `29c84fb9651f48d4e347fdc8e99cfcb7e7914ec7`. To use another commit, change the reference after the
+  `335c8388a85b95ab6558819921feb3f079de4274`. To use another commit, change the reference after the
   `#` (and the comment at the top of the file), then run `docker compose build --no-cache sentinel-app`
   and `docker compose up -d sentinel-app`.
 - **Port:** 8001 on the host, 8000 in the container. The interactive API documentation is at
@@ -128,9 +128,9 @@ Measurement conditions: sentinel-api commit `29c84fb`; synthetic-grooming-conver
 `8b3a341`, with banks built from 319 grooming and 5,000 innocuous one-line examples and 176 test
 conversations under the `lenient` certainty threshold; bank model `all-MiniLM-L6-v2`;
 `SENTINEL_MIN_SCORE_TO_CONSIDER` unset (the API default, 0.1). The results were recorded on
-2026-10-13, and the default row was reproduced exactly on 2026-12-22. "Highest recall" is the recall
-at the lowest threshold above `0.0` in `precision_recall_results.csv`, and "precision" is the
-precision at that threshold.
+2026-10-13. On 2026-12-22 the default row was reproduced exactly at sentinel-api commits `29c84fb`
+and `335c838`. "Highest recall" is the recall at the lowest threshold above `0.0` in
+`precision_recall_results.csv`, and "precision" is the precision at that threshold.
 
 | `SENTINEL_SCORE_TOP_K` | Highest recall | Precision |
 | --- | --- | --- |
@@ -144,6 +144,6 @@ On this dataset, a lower `top_k` reaches a higher recall. `top_k` is the number 
 entries, from both banks combined, used for each message's score. `top_k=1` raises the highest
 recall from 48.3% to 82.0% and lowers the precision at that point from 89.6% to 85.9%.
 
-The effect of `SENTINEL_MIN_SCORE_TO_CONSIDER` is not measured: at the pinned commit, the API
-replaces a value of `0.0` with its default of `0.1` (`app/routes/scoring.py`), so a run with
-`0.0` repeats the default run.
+The effect of `SENTINEL_MIN_SCORE_TO_CONSIDER` was not measured: sentinel-api commit `29c84fb`,
+which the runs used, replaced a value of `0.0` with its default of `0.1`, so the run with `0.0`
+repeated the default run. The pinned commit, `335c838`, uses a value of `0.0` as given.

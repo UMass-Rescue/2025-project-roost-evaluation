@@ -1,9 +1,9 @@
-# Dockerfile to build HMA from ThreatExchange repository at a specific commit
-# ThreatExchange commit hash (compatible with hma.patch): aff3f3b8
+# Dockerfile to build HMA from pinned commits of ThreatExchange and tx-extension-clip
+# (the defaults of THREATEXCHANGE_COMMIT and TX_EXTENSION_CLIP_COMMIT below)
 
 FROM python:3.11-trixie as builder
 
-# Accept build argument for commit hash
+# ThreatExchange commit compatible with hma.patch
 ARG THREATEXCHANGE_COMMIT=aff3f3b8
 
 # Clone ThreatExchange at the specific commit
@@ -50,8 +50,10 @@ COPY --from=builder /threatexchange/hasher-matcher-actioner/src /app
 COPY --from=builder /threatexchange/hasher-matcher-actioner/scripts/ /app/scripts
 
 # Install CLIP extension (after HMA is installed and source is available)
-RUN git clone -b main https://github.com/UMass-Rescue/tx-extension-clip.git /app/tx-extension-clip && \
-    pip install -e /app/tx-extension-clip && \
+ARG TX_EXTENSION_CLIP_COMMIT=b0ff722d947c52152ae0a1e0f0e56cf2e9ff66ea
+RUN git clone https://github.com/UMass-Rescue/tx-extension-clip.git /app/tx-extension-clip && \
+    git -C /app/tx-extension-clip checkout ${TX_EXTENSION_CLIP_COMMIT}
+RUN pip install -e /app/tx-extension-clip && \
     python -c "from tx_extension_clip import CLIPSignal, CLIPFloatSignal; print('✓ CLIP extension installed and verified')" || \
     (echo "ERROR: CLIP extension installation or import failed" && exit 1)
 

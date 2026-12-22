@@ -1,6 +1,7 @@
 """Mean Average Precision (mAP) computation for image retrieval."""
 import argparse
 import csv
+import json
 from typing import Dict, List, Set, Tuple, Optional
 
 from hma.metrics.common import (
@@ -243,17 +244,26 @@ def compute_map_from_retrieval_csv(
     compute_map_from_rankings(series_to_images, rankings, output_csv)
 
 
-def main():
+def main(argv: Optional[List[str]] = None):
     parser = argparse.ArgumentParser(
-        description="Compute mAP@k from pairwise image distances and series labels."
+        description="Compute mAP@k per series from top-k retrieval results or pairwise distances."
     )
     parser.add_argument(
         "--labels", required=True,
         help="Path to labels JSON (series -> list of image paths)."
     )
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument(
+        "--topk",
+        help="Top-k suite CSV: mAP of HMA's retrieval, as the evaluation reports it. Needs --content_id_map."
+    )
+    source.add_argument(
+        "--pairwise",
+        help="Pairwise suite CSV: mAP of the pairwise distances alone, without HMA's index."
+    )
     parser.add_argument(
-        "--pairwise", required=True,
-        help="Path to pairwise results JSON."
+        "--content_id_map",
+        help="content_id_to_image_<signal_type>.json from the same results folder as --topk."
     )
     parser.add_argument(
         "--output_csv", required=True,
@@ -263,9 +273,18 @@ def main():
         "--anon_map",
         help="Optional path to anon ID map JSON."
     )
-    args = parser.parse_args()
-    
-    compute_map_from_pairwise(args.labels, args.pairwise, args.output_csv, args.anon_map)
+    args = parser.parse_args(argv)
+
+    if args.pairwise:
+        compute_map_from_pairwise(args.labels, args.pairwise, args.output_csv, args.anon_map)
+        return
+    if not args.content_id_map:
+        parser.error("--topk needs --content_id_map")
+    with open(args.content_id_map) as f:
+        content_id_to_image = json.load(f)
+    compute_map_from_retrieval_csv(
+        args.topk, args.labels, args.output_csv, "topk", args.anon_map, content_id_to_image
+    )
 
 
 if __name__ == "__main__":

@@ -1,130 +1,149 @@
 # Sentinel evaluation
 
-Sentinel is a rare-class affinity detector. It scores text against banks of
-rare and common examples and returns a `rare_class_affinity_score`. This
-repo evaluates it on a grooming-conversation dataset. It is served as its own
-HTTP API from a separate, standalone repo:
-[UMass-Rescue/sentinel-api](https://github.com/UMass-Rescue/sentinel-api).
-Its code is **not** vendored in this repo — `docker-compose.yaml` builds the
-`sentinel-app` service directly from that repo via a pinned git-context build.
+Sentinel is a rare-class affinity detector. It scores text against banks of rare and common
+examples and returns a `rare_class_affinity_score`. This folder evaluates it on a dataset of
+grooming conversations. Sentinel runs as its own HTTP API, built by the root `docker-compose.yaml`
+from a pinned commit of [UMass-Rescue/sentinel-api](https://github.com/UMass-Rescue/sentinel-api);
+its code is not copied into this repository.
 
-Make sure you've completed the root [README.md](../README.md)'s "Quick Start"
-(network + `docker compose up --build -d`) before following this doc.
+The services must be running before any command below: complete "Start the services" in the root
+[README.md](../README.md#start-the-services).
 
 ## Service wiring
 
-- **Repository**: https://github.com/UMass-Rescue/sentinel-api
-- **Commit**: pinned in `docker-compose.yaml`'s `sentinel-app.build.context`
-  (currently `29c84fb9651f48d4e347fdc8e99cfcb7e7914ec7`)
-- **Port**: 8001 (host) → 8000 (container)
-- **Network**: `shared-hma-network`
-- **Env vars for the `evaluation` service**: `SENTINEL_HOST=sentinel-app`,
-  `SENTINEL_PORT=8000`, `SENTINEL_DATA_DIR=/data`
-- **Shared volume**: `sentinel-data` is mounted at `/data` in both `sentinel-app`
-  and `evaluation`. Sentinel's `POST /banks/create` takes filesystem folder
-  paths rather than uploaded files, so bank-creation inputs/outputs have to live
-  somewhere both containers can read/write at the same path.
+- **Repository:** https://github.com/UMass-Rescue/sentinel-api
+- **Commit:** pinned in `sentinel-app.build.context` in `docker-compose.yaml`, currently
+  `29c84fb9651f48d4e347fdc8e99cfcb7e7914ec7`. To use another commit, change the reference after the
+  `#` (and the comment at the top of the file), then run `docker compose build --no-cache sentinel-app`
+  and `docker compose up -d sentinel-app`.
+- **Port:** 8001 on the host, 8000 in the container. The interactive API documentation is at
+  <http://localhost:8001/docs>.
+- **Network:** `shared-hma-network`.
+- **Settings of the `evaluation` service:** `SENTINEL_HOST=sentinel-app`, `SENTINEL_PORT=8000` and
+  `SENTINEL_DATA_DIR=/data`.
+- **Shared volume:** `sentinel-data` is mounted at `/data` in both `sentinel-app` and `evaluation`.
+  Sentinel's `POST /banks/create` reads its input from folders rather than from uploaded files, so
+  the bank-creation input and output must lie at a path that both containers can read and write.
 
-To bump the pinned commit, update the ref after the `#` in `sentinel-app.build.context`
-in `docker-compose.yaml` and rebuild with `docker compose build --no-cache sentinel-app`.
+To check that `sentinel-app` is reachable from the `evaluation` container:
 
-**Verify sentinel-app is reachable:**
 ```bash
-docker compose run --rm evaluation curl -s http://sentinel-app:8000/health
+docker compose run --rm evaluation python -c "import requests; print(requests.get('http://sentinel-app:8000/health', timeout=10).text)"
 ```
 
 ## Code layout
 
-- `dataset.py` — loads the grooming-conversation dataset's `labeled_conversations.csv`
-  manifest, stages the 1-line split into bank-creation input folders, and
-  derives ground-truth labels for the 10-line human-reviewed test set.
-- `metrics.py` — precision/recall threshold sweep over Sentinel's
-  `rare_class_affinity_score`, writing a CSV and a plot.
-- `evaluate.py` — the evaluation script that ties the above together and
-  calls the live Sentinel API.
-- `tests/` — fixture-based unit tests against a small fake dataset; no live
-  service required.
+- `dataset.py` reads the dataset's `labeled_conversations.csv` manifest, copies the one-line
+  examples into the bank-creation input folders, and derives the ground-truth labels of the
+  ten-line test conversations.
+- `metrics.py` computes precision and recall over a sweep of `rare_class_affinity_score`
+  thresholds and writes a CSV file and a plot.
+- `evaluate.py` runs the evaluation against the live Sentinel API.
+- `tests/` holds unit tests that use a small placeholder dataset and need no running service.
 
 ## The dataset
 
-This evaluation needs the grooming-conversations dataset placed under
-`sentinel/dataset/` (e.g. a clone of that dataset's own repo), containing a
-`labeled_conversations.csv` manifest. The dataset is private and never
-committed here — `sentinel/dataset/` is gitignored. If it lives somewhere
-else, point `SENTINEL_DATASET_DIR` at it directly.
+The evaluation reads a dataset of synthetic grooming conversations with a
+`labeled_conversations.csv` manifest. The dataset is private and is never committed to this
+repository; `sentinel/dataset/` is excluded from Git. Access is granted on request from the ROOST
+team. Place the dataset folder inside `sentinel/dataset/`; the evaluation uses the subfolder that
+contains a `labeled_conversations.csv`, and stops with an error when more than one subfolder does.
+Alternatively, set `SENTINEL_DATASET_DIR` to the folder that contains the manifest. In the
+`evaluation` container, that folder must lie inside the repository folder and be given under
+`/build`, for example `/build/my_dataset`.
 
-## Running the evaluation
+### Manifest format
+
+Another dataset can be evaluated when it provides a manifest in the same format. Each row describes
+one conversation file:
+
+| Column | Content |
+| --- | --- |
+| `relative_path` | Path of the conversation file, relative to the folder that holds the manifest; one message per line |
+| `split` | `1l`: a one-line example used to build Sentinel's banks. `10l`: a ten-line conversation that is scored and evaluated |
+| `generation_label` | `grooming` or `innocuous`, matched exactly; for `1l` rows it selects the positive or negative bank, and `1l` rows with any other value are left out |
+| `human_classification` | For `10l` rows, the reviewer's judgment: `definitely grooming`, `probably grooming`, `too difficult to tell`, `probably innocuous` or `definitely innocuous`. It is the ground truth of the evaluation |
+| `risk`, `notes` | Optional; not read by the evaluation |
+
+`SENTINEL_CERTAINTY_THRESHOLD` selects how `human_classification` becomes a binary label: `lenient`
+(the default) counts the "definitely" and "probably" values, `strict` only the "definitely" values.
+Rows marked `too difficult to tell`, and rows with any value outside the five listed, are always
+excluded.
+
+Sentinel reads only `.txt` and `.md` files when it builds the banks, and each `1l` file becomes one
+bank example whatever its number of lines. The `1l` files are copied into the bank folders under
+their file names, so two `1l` files of the same class must not share a file name. Conversations
+with fewer non-empty lines than `SENTINEL_DEFAULT_MIN_SIZE_OF_SCORES` (5 by default) score `0.0`.
+The placeholder dataset in
+[tests/fixtures/fake_dataset/](tests/fixtures/fake_dataset/) shows the layout.
+
+## Run the evaluation
 
 ```bash
-# Smoke test: tiny subset, fast end-to-end sanity check
+# Smoke test: builds banks from 10 examples of each class and scores one conversation
 docker compose run --rm evaluation python sentinel/evaluate.py
 
-# Full evaluation: whole dataset, results saved under $OUTPUT_DIR
+# Full evaluation: builds banks from all one-line examples and scores every test conversation
 docker compose run --rm -e EVAL_MODE=test evaluation python sentinel/evaluate.py
 ```
 
-Results land under `$OUTPUT_DIR/sentinel_evaluation_results/<timestamp>/`
-(defaults to `./results/...`) as `precision_recall_results.csv` and
-`precision_recall_curve.png`.
+The full evaluation writes `precision_recall_results.csv` and `precision_recall_curve.png` to
+`OUTPUT_DIR/sentinel_evaluation_results/<timestamp>/` (by default
+`./results/sentinel_evaluation_results/<timestamp>/`). The smoke test writes no result files. Both
+log to the terminal only.
 
-## Running tests
+## Unit tests
 
-`pytest` is dev-only and isn't in the `evaluation` image by default:
+`make unit-test` runs the Sentinel unit tests together with the HMA tests. To run only the Sentinel
+tests in the `evaluation` container, which does not include `pytest`:
 
 ```bash
-docker compose run --rm evaluation bash -c \
+docker compose run --rm --no-deps evaluation bash -c \
   "pip install -q -r sentinel/requirements-dev.txt && python -m pytest sentinel/tests/ -v"
 ```
 
-## Env vars
+## Environment variables
 
-- `SENTINEL_DATASET_DIR` — where the dataset lives (default: auto-discovered
-  under `sentinel/dataset/`)
-- `SENTINEL_DATA_DIR` — the shared bank-creation staging volume (see "Service
-  wiring" above; defaults to `/data` in the `evaluation` container)
-- `SENTINEL_CERTAINTY_THRESHOLD` — `lenient` (default) or `strict`; how the
-  10-line test set's 5-point human-review scale collapses to a binary
-  ground truth
-- `SENTINEL_BANK_MODEL` — sentence-transformer model used for bank creation
-  (default: `all-MiniLM-L6-v2`)
-- `SENTINEL_CREATE_BANKS_TIMEOUT` / `SENTINEL_SCORE_TIMEOUT` — HTTP timeouts
-  in seconds (defaults: `1800` / `60`)
-- `SENTINEL_SCORE_TOP_K` / `SENTINEL_MIN_SCORE_TO_CONSIDER` — passed straight
-  through to `POST /score`; unset by default, so the Sentinel API's own
-  defaults apply (`top_k=5`, `min_score_to_consider=0.1`). See "Score
-  parameter experiment" below before changing these
-- `SENTINEL_DEFAULT_MIN_SIZE_OF_SCORES` — minimum number of per-message
-  scores a conversation needs before the skewness aggregator returns
-  anything other than `0.0`. Defaults to `5`, matching the Sentinel API's
-  own default. Set on the `sentinel-app` service, not `evaluation` — unlike
-  the two vars above, this isn't a `/score` request parameter
-- `EVAL_MODE` — `smoke` (default) or `test`
+| Variable | Effect | Default |
+| --- | --- | --- |
+| `SENTINEL_DATASET_DIR` | Folder that contains `labeled_conversations.csv`; in the `evaluation` container, a path under `/build` | The subfolder of `sentinel/dataset/` that contains it |
+| `SENTINEL_DATA_DIR` | Shared folder for bank-creation input and output (see "Service wiring") | `/data`, set by `docker-compose.yaml` |
+| `SENTINEL_CERTAINTY_THRESHOLD` | `lenient` or `strict`: how `human_classification` becomes a binary label (see "Manifest format") | `lenient` |
+| `SENTINEL_BANK_MODEL` | Sentence-transformer model used to build the banks | `all-MiniLM-L6-v2` |
+| `SENTINEL_CREATE_BANKS_TIMEOUT`, `SENTINEL_SCORE_TIMEOUT` | HTTP timeouts in seconds | `1800`, `60` |
+| `SENTINEL_SCORE_TOP_K`, `SENTINEL_MIN_SCORE_TO_CONSIDER` | Passed to `POST /score` as `top_k` and `min_score_to_consider`; see "Score parameter experiment" before changing them | Unset, so the API's defaults apply: `5` and `0.1` |
+| `SENTINEL_DEFAULT_MIN_SIZE_OF_SCORES` | Minimum number of per-message scores a conversation needs before the API's skewness aggregator returns a value other than `0.0`. Set on the `sentinel-app` service, not on `evaluation`, because it is not a `/score` request parameter. To change it: `SENTINEL_DEFAULT_MIN_SIZE_OF_SCORES=3 docker compose up -d sentinel-app` | `5` |
+| `EVAL_MODE` | `smoke` runs the smoke test; any other value, such as `test`, runs the full evaluation | `smoke` |
+| `OUTPUT_DIR` | Folder under which the full evaluation writes its results | `./results` |
 
 ## Score parameter experiment
 
-A full-dataset run showed 46 of 89 grooming conversations scoring exactly
-`0.0`, tied with 82 of 87 innocuous conversations also at `0.0` — no
-threshold can separate those, capping recall at ~48% regardless of where you
-set the decision boundary. We ran the full evaluation a few more times,
-varying one scoring param at a time against the same banks, to see what's
-actually causing it:
+With the default scoring parameters, a full evaluation scored 46 of the 89 grooming conversations
+and 82 of the 87 innocuous conversations at exactly `0.0`. No threshold separates conversations with
+equal scores, so recall cannot exceed approximately 48% at any threshold above `0.0`. To find the
+cause, the full evaluation was run again with `SENTINEL_SCORE_TOP_K` changed, against the same
+banks.
 
-| `SENTINEL_SCORE_TOP_K` | `SENTINEL_MIN_SCORE_TO_CONSIDER` | max achievable recall | precision there |
-| --- | --- | --- | --- |
-| 5 (default) | 0.1 (default) | 48.3% | 89.6% |
-| 5 (default) | 0.0 | 48.3% (no change at all) | 89.6% |
-| 1 | 0.1 (default) | 82.0% | 85.9% |
-| 2 | 0.1 (default) | 77.5% | 87.3% |
-| 3 | 0.1 (default) | 65.2% | 89.2% |
-| 20 | 0.1 (default) | 12.4% | 91.7% |
+Measurement conditions: sentinel-api commit `29c84fb`; synthetic-grooming-conversations commit
+`8b3a341`, with banks built from 319 grooming and 5,000 innocuous one-line examples and 176 test
+conversations under the `lenient` certainty threshold; bank model `all-MiniLM-L6-v2`;
+`SENTINEL_MIN_SCORE_TO_CONSIDER` unset (the API default, 0.1). The results were recorded on
+2026-10-13, and the default row was reproduced exactly on 2026-12-22. "Highest recall" is the recall
+at the lowest threshold above `0.0` in `precision_recall_results.csv`, and "precision" is the
+precision at that threshold.
 
-Two things fell out of this:
+| `SENTINEL_SCORE_TOP_K` | Highest recall | Precision |
+| --- | --- | --- |
+| 5 (default) | 48.3% | 89.6% |
+| 1 | 82.0% | 85.9% |
+| 2 | 77.5% | 87.3% |
+| 3 | 65.2% | 89.2% |
+| 20 | 12.4% | 91.7% |
 
-- `min_score_to_consider` isn't the cause — dropping it to `0.0` changed
-  nothing. It filters individual bank-match scores, not the aggregated
-  conversation score, so it can't be what's zeroing out whole conversations.
-- `top_k` is the real lever, and lower is better here: averaging in more
-  "top" bank matches dilutes the signal from the single closest match,
-  which matters a lot when the bank entries are single lines and the test
-  conversations are ten. `top_k=1` nearly doubles the recall ceiling
-  (48% → 82%) for a small precision cost (90% → 86%).
+On this dataset, a lower `top_k` reaches a higher recall. `top_k` is the number of closest bank
+entries, from both banks combined, used for each message's score. `top_k=1` raises the highest
+recall from 48.3% to 82.0% and lowers the precision at that point from 89.6% to 85.9%.
+
+The effect of `SENTINEL_MIN_SCORE_TO_CONSIDER` is not measured: at the pinned commit, the API
+replaces a value of `0.0` with its default of `0.1` (`app/routes/scoring.py`), so a run with
+`0.0` repeats the default run.

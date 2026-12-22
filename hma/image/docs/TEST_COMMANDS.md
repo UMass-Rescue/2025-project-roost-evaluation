@@ -1,162 +1,102 @@
-# HMA Test Commands Reference
+# Image evaluation command reference
 
-Run `docker compose up --build -d` first (see root [README.md](../../README.md)'s Quick Start section).
+The services must be running before any command below: complete "Start the services" in the root
+[README.md](../../../README.md#start-the-services). Commands that start with `docker compose run`
+run in the `evaluation` container, which sees the repository at `/build`; the other commands run
+directly on the host, from the repository root. The result files are described in [hma/README.md](../../README.md#result-files),
+and what each test suite measures in [EVALUATION_DESCRIPTION.md](EVALUATION_DESCRIPTION.md).
 
-## Run Tests
+## Smoke test and full evaluation
 
-**Note**: By default, all tests run for both `clip` and `clip_float` signal types. Results are saved with signal type in filename (e.g., `pairwise_clip_compare.json`, `pairwise_clip_float_compare.json`).
+Both delete all data in HMA's database and upload the test images. The smoke test matches each
+image once; the full evaluation runs the pairwise, top-k and threshold suites and then computes the
+metrics.
 
-**To test only one signal type**, set the `SIGNAL_TYPE` environment variable (e.g., `-e SIGNAL_TYPE=clip`).
-
-### Smoke Test
 ```bash
-# Tests both clip and clip_float
-docker compose run --rm -e BANK_NAME=SMOKE_TEST evaluation
+docker compose run --rm -e BANK_NAME=SMOKE_TEST evaluation   # smoke test
+docker compose run --rm -e EVAL_MODE=test evaluation         # full evaluation, clip_float
 ```
 
-### All Tests
-```bash
-# Runs all tests for both clip and clip_float signal types (default)
-docker compose run --rm -e EVAL_MODE=test evaluation
+The evaluation uses one signal per run, selected by `SIGNAL_TYPE` (`clip_float` by default). The
+integer `clip` signal must be enabled first ([hma/README.md](../../README.md#signal-types)); then:
 
-# Run all tests for ONLY clip signal type
+```bash
 docker compose run --rm -e EVAL_MODE=test -e SIGNAL_TYPE=clip evaluation
-
-# Run all tests for ONLY clip_float signal type
-docker compose run --rm -e EVAL_MODE=test -e SIGNAL_TYPE=clip_float evaluation
 ```
 
-### Individual Tests
-```bash
-# Pairwise test (specify signal type)
-docker compose run --rm -e SIGNAL_TYPE=clip evaluation python hma/image/tests/pairwise_test.py
-docker compose run --rm -e SIGNAL_TYPE=clip_float evaluation python hma/image/tests/pairwise_test.py
+The result file names contain the signal type, for example `pairwise_clip_float_compare.csv`.
 
-# Top-k test
-docker compose run --rm -e SIGNAL_TYPE=clip -e MAX_K=5 evaluation python hma/image/tests/topk_test.py
-docker compose run --rm -e SIGNAL_TYPE=clip_float -e MAX_K=5 evaluation python hma/image/tests/topk_test.py
+## Individual test suites
 
-# Threshold test
-docker compose run --rm -e SIGNAL_TYPE=clip -e THRESHOLD_MAX=50 -e THRESHOLD_STEP=10 evaluation python hma/image/tests/threshold_test.py
-docker compose run --rm -e SIGNAL_TYPE=clip_float -e THRESHOLD_MAX=1.0 -e THRESHOLD_STEP=0.2 evaluation python hma/image/tests/threshold_test.py
-```
-
-### Custom Parameters
-```bash
-docker compose run --rm \
-  -e EVAL_MODE=test \
-  -e MAX_K=10 \
-  -e THRESHOLD_MAX=100 \
-  -e THRESHOLD_STEP=20 \
-  evaluation
-```
-
-## Test Logs
-
-Logs saved to `test_run_logs/` folder:
-- Format: `{type}_{date}_{time}.log` (e.g., `smoke_20251107_115430.log`)
-- View latest: `ls -t test_run_logs/ | head -1 | xargs cat`
-
-## Verify Services
+Each suite runs against the images that the most recent image smoke test or full evaluation loaded
+into HMA; a video evaluation replaces them. A suite does not reset the database or compute the
+metrics, and it writes its result file into a new folder under `results/evaluation_results/`. To
+change the top-k size or the threshold sweep, run the suite again instead of the full evaluation.
 
 ```bash
-# Check HMA API
-curl http://localhost:5005/c/banks
+# Pairwise distances between every pair of images
+docker compose run --rm evaluation python hma/image/tests/pairwise_test.py
 
-# Check database
-docker compose exec hma-postgresql psql -U postgres -d media_match -c "\dt"
+# Top-k matches of each image, for each k up to MAX_K (default 5)
+docker compose run --rm -e MAX_K=10 evaluation python hma/image/tests/topk_test.py
 
-# Check HMA health
-docker compose exec hma-postgresql pg_isready -U postgres
+# Matches of each image at each threshold from 0 to THRESHOLD_MAX in steps of THRESHOLD_STEP
+# (defaults 1.0 and 0.2 for clip_float; 100 and 20 for clip)
+docker compose run --rm -e THRESHOLD_MAX=1.0 -e THRESHOLD_STEP=0.1 evaluation python hma/image/tests/threshold_test.py
 ```
 
-## View Logs
+`THRESHOLD_STEP` affects only the threshold suite: the precision-recall file of the full evaluation
+always uses 200 thresholds spread over the observed distances.
+
+## Recompute the metrics
+
+The metrics can be recomputed on the host from an existing pairwise file, for example with another
+labels file. The commands use the virtual environment that `make create-env` creates. Pairwise
+files are anonymized by default, so `--anon_map` names the file that maps the identifiers back to
+paths; without it, the label check fails.
 
 ```bash
-# Service logs
-docker compose logs hma-app
-docker compose logs evaluation
+# Mean average precision
+PYTHONPATH=. .venv/bin/python hma/metrics/map.py \
+  --labels hma/image/resources/labels/images_series_labels.json \
+  --pairwise results/evaluation_results/<timestamp>/pairwise_clip_float_compare.csv \
+  --anon_map results/file_to_id_map/anon_id_map.json \
+  --output_csv map_by_series.csv
 
-# Follow logs
-docker compose logs -f hma-app
+# Precision and recall over a threshold sweep
+PYTHONPATH=. .venv/bin/python hma/metrics/precision_recall.py \
+  --labels hma/image/resources/labels/images_series_labels.json \
+  --pairwise results/evaluation_results/<timestamp>/pairwise_clip_float_compare.csv \
+  --anon_map results/file_to_id_map/anon_id_map.json \
+  --output_csv precision_recall_results.csv \
+  --output_plot precision_recall_curve.png
+
+# Distance distribution histograms
+PYTHONPATH=. .venv/bin/python hma/metrics/distance_distribution.py \
+  --labels hma/image/resources/labels/images_series_labels.json \
+  --pairwise results/evaluation_results/<timestamp>/pairwise_clip_float_compare.csv \
+  --anon_map results/file_to_id_map/anon_id_map.json \
+  --output_plot distance_distribution.png \
+  --signal_type clip_float
 ```
+
+Paths in a pairwise file written inside Docker start with `/build/`; the scripts normalize them.
 
 ## Results
 
-Results are saved as JSON files with signal type in filename:
 ```bash
-# List results for a test run
-ls -lh evaluations_results/<timestamp>/
-
-# View pairwise results
-cat evaluations_results/<timestamp>/pairwise_clip_compare.json | head -50
-cat evaluations_results/<timestamp>/pairwise_clip_float_compare.json | head -50
+ls -t results/test_run_logs/ | head -1                     # the most recent log
+ls -lh results/evaluation_results/<timestamp>/             # the result files of one run
+head results/evaluation_results/<timestamp>/precision_recall_clip_float_results.csv
 ```
 
-## Performance Metrics & Graphs
-
-After tests complete, `hma/image/evaluate.py` automatically generates performance metrics and visualizations:
-
-### Outputs Generated
-
-For each signal type (clip, clip_float):
-
-**MAP (Mean Average Precision):**
-- CSV: `map_by_series_{signal_type}_results.csv`
-
-**Classification Precision-Recall (threshold sweep):**
-- CSV: `precision_recall_{signal_type}_results.csv`
-- Plot: `precision_recall_{signal_type}_curve.png`
-
-**Distance Distributions:**
-- Plot: `distance_distribution_{signal_type}.png` (histograms comparing same-series vs different-series pairs)
-
-### View Results
+## Service checks
 
 ```bash
-# View CSV results
-cat evaluations_results/<timestamp>/map_by_series_clip_results.csv
-cat evaluations_results/<timestamp>/precision_recall_clip_results.csv
-
-# View graphs (open in browser/viewer)
-open evaluations_results/<timestamp>/precision_recall_clip_curve.png
-open evaluations_results/<timestamp>/distance_distribution_clip.png
-```
-
-### Manual Metric Computation
-
-**MAP:**
-```bash
-PYTHONPATH=. python hma/metrics/map.py \
-  --labels hma/image/resources/labels/images_series_labels.json \
-  --pairwise evaluations_results/<timestamp>/pairwise_clip_compare.json \
-  --output_csv custom_map_results.csv
-```
-
-**Classification Precision-Recall (threshold sweep):**
-```bash
-PYTHONPATH=. python hma/metrics/precision_recall.py \
-  --labels hma/image/resources/labels/images_series_labels.json \
-  --pairwise evaluations_results/<timestamp>/pairwise_clip_compare.json \
-  --output_csv precision_recall_results.csv \
-  --output_plot precision_recall_curve.png
-```
-
-**Distance distribution:**
-```bash
-PYTHONPATH=. python hma/metrics/distance_distribution.py \
-  --labels hma/image/resources/labels/images_series_labels.json \
-  --pairwise evaluations_results/<timestamp>/pairwise_clip_compare.json \
-  --output_plot distance_distribution.png \
-  --signal_type clip
-```
-
-## Troubleshooting
-
-```bash
-# Test connectivity
-docker compose run --rm evaluation curl -s http://hma-app:5100/c/banks
-
-# Check database connection
-docker compose run --rm evaluation python -c "import psycopg2; psycopg2.connect('postgresql://postgres:postgres@hma-postgresql/media_match')"
+curl http://localhost:5005/c/banks                         # HMA API, from the host: lists the banks
+docker compose run --rm evaluation python -c "import requests; print(requests.get('http://hma-app:5100/c/banks', timeout=10).text)"   # HMA API, from the evaluation container
+docker compose exec hma-postgresql pg_isready -U postgres  # PostgreSQL accepts connections
+docker compose exec hma-postgresql psql -U postgres -d media_match -c "\dt"   # HMA's tables
+docker compose logs hma-app                                # HMA output
+docker compose logs -f hma-app                             # HMA output, followed
 ```

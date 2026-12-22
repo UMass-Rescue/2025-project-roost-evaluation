@@ -1,7 +1,6 @@
 """Mean Average Precision (mAP) computation for image retrieval."""
 import argparse
 import csv
-import json
 from typing import Dict, List, Set, Tuple, Optional
 
 from hma.metrics.common import (
@@ -9,6 +8,7 @@ from hma.metrics.common import (
     load_labels, load_anon_id_map
 )
 from hma.metrics.retrieval_pr import load_retrieval_results_csv, closest_matches
+from hma.results_utils import read_content_id_mapping
 
 
 def build_rankings(
@@ -280,10 +280,8 @@ def main(argv: Optional[List[str]] = None):
         return
     if not args.content_id_map:
         parser.error("--topk needs --content_id_map")
-    with open(args.content_id_map) as f:
-        content_id_to_image = json.load(f)
     compute_map_from_retrieval_csv(
-        args.topk, args.labels, args.output_csv, "topk", args.anon_map, content_id_to_image
+        args.topk, args.labels, args.output_csv, "topk", args.anon_map, read_content_id_mapping(args.content_id_map)
     )
 
 

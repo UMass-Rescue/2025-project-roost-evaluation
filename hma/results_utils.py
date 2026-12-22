@@ -49,17 +49,24 @@ def load_content_id_mapping(results_dir: Path, signal_type: str, name: str = "co
         name: File name stem used when the mapping was saved
     
     Returns:
-        Dict mapping content_id (str) -> image_path (str), or empty dict if not found
+        Dict mapping content_id (str) -> image_path (str)
+
+    Raises:
+        ValueError: the file is missing, cannot be read or does not hold a non-empty JSON object
     """
-    content_id_map_file = results_dir / f"{name}_{signal_type}.json"
-    if content_id_map_file.exists():
-        try:
-            with open(content_id_map_file, 'r') as f:
-                return json.load(f)
-        except Exception:
-            # Logging will be handled by caller
-            return {}
-    return {}
+    return read_content_id_mapping(results_dir / f"{name}_{signal_type}.json")
+
+
+def read_content_id_mapping(path) -> dict:
+    """Read a content ID mapping file; raise ValueError when it is missing, unreadable or not a non-empty JSON object."""
+    try:
+        with open(path, 'r') as f:
+            mapping = json.load(f)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"Cannot read the content ID mapping {path}: {e}") from e
+    if not isinstance(mapping, dict) or not mapping:
+        raise ValueError(f"The content ID mapping {path} is not a non-empty JSON object.")
+    return mapping
 
 def _should_anonymize() -> bool:
     # Default ON; set DEANONYMIZE_IMAGE_PATHS=1 to disable anonymization

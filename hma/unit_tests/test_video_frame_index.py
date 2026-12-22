@@ -139,43 +139,19 @@ class TestWaitUntilSearchable:
         video = scenes_video(tmp_path / "a.avi", [(1, 10), (2, 10)])
         return index_videos(hma, "BANK", [video], config=CONFIG)
 
-    def test_returns_at_once_when_the_last_frame_is_found(self, indexed, hma, monkeypatch):
-        monkeypatch.setattr("hma.video.frame_index.time.sleep", lambda s: pytest.fail("should not wait"))
+    def test_the_last_frame_probes_the_index(self, indexed, hma, monkeypatch):
+        # The polling itself is tested with wait_until_found in test_hma_client.py
+        probes = []
+        monkeypatch.setattr("hma.video.frame_index.wait_until_found", lambda *args: probes.append(args[1:3]))
         wait_until_searchable(hma, indexed)
+        last_id = list(indexed.frames)[-1]
+        last = indexed.embeddings[indexed.frames[last_id].video][-1]
+        assert probes == [(encode_signal(last), last_id)]
+        assert len(indexed.frames) > 1 and probes[0][1] != list(indexed.frames)[0]
 
-    def test_waits_until_a_lookup_finds_the_last_frame(self, indexed, hma, monkeypatch):
-        calls, sleeps = [], []
-        lookup = hma.match_with_signal_threshold
-
-        def stale_then_fresh(signal, threshold, signal_type):
-            calls.append(threshold)
-            return {"status": "success", "matches": []} if len(calls) < 3 else lookup(signal, threshold, signal_type)
-
-        monkeypatch.setattr(hma, "match_with_signal_threshold", stale_then_fresh)
-        monkeypatch.setattr("hma.video.frame_index.time.sleep", sleeps.append)
-        wait_until_searchable(hma, indexed, interval=7)
-        assert len(calls) == 3 and sleeps == [7, 7]
-
-    def test_a_failed_lookup_is_retried(self, indexed, hma, monkeypatch):
-        calls = []
-        lookup = hma.match_with_signal_threshold
-
-        def flaky(signal, threshold, signal_type):
-            calls.append(1)
-            return {"status": "failure", "error": "busy"} if len(calls) == 1 else lookup(signal, threshold, signal_type)
-
-        monkeypatch.setattr(hma, "match_with_signal_threshold", flaky)
-        monkeypatch.setattr("hma.video.frame_index.time.sleep", lambda s: None)
+    def test_the_last_frame_is_found_in_the_index(self, indexed, hma, monkeypatch):
+        monkeypatch.setattr("hma.hma_client.time.sleep", lambda s: pytest.fail("should not wait"))
         wait_until_searchable(hma, indexed)
-        assert len(calls) == 2
-
-    def test_times_out_when_the_frame_never_appears(self, indexed, hma, monkeypatch):
-        monkeypatch.setattr(hma, "match_with_signal_threshold", lambda *a: {"status": "success", "matches": []})
-        clock = iter(range(0, 1000, 10))
-        monkeypatch.setattr("hma.video.frame_index.time.monotonic", lambda: next(clock))
-        monkeypatch.setattr("hma.video.frame_index.time.sleep", lambda s: None)
-        with pytest.raises(TimeoutError, match="not searchable"):
-            wait_until_searchable(hma, indexed, timeout=30)
 
     def test_an_empty_index_needs_no_wait(self, hma):
         wait_until_searchable(hma, VideoIndex())

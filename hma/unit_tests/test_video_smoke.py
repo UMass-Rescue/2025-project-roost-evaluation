@@ -29,7 +29,7 @@ class FakeService(FakeHMA):
             signals.append(encode_signal((vector / np.linalg.norm(vector)).astype(np.float32)))
         return signals
 
-    def cleanup_test_environment(self, signal_type=None):
+    def cleanup_test_environment(self):
         return True
 
     def setup_bank(self, bank_name):

@@ -27,8 +27,16 @@ def test_content_id_mapping_round_trips(results_env):
     assert results_utils.load_content_id_mapping(path.parent, "clip_float") == mapping
 
 
-def test_load_content_id_mapping_missing_file_is_empty(results_env):
-    assert results_utils.load_content_id_mapping(results_env, "clip_float") == {}
+@pytest.mark.parametrize(
+    "content, message",
+    [(None, "Cannot read"), ("{not json", "Cannot read"), ('["a.jpg"]', "not a non-empty"), ("{}", "not a non-empty")],
+)
+def test_load_content_id_mapping_names_a_bad_file(results_env, content, message):
+    if content is not None:
+        (results_env / "content_id_to_image_clip_float.json").write_text(content)
+    with pytest.raises(ValueError, match=message) as error:
+        results_utils.load_content_id_mapping(results_env, "clip_float")
+    assert "content_id_to_image_clip_float.json" in str(error.value)
 
 
 def test_write_results_topk_rows_are_anonymised_by_default():

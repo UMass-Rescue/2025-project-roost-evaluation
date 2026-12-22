@@ -209,7 +209,7 @@ def run(video_dir: Path, bank_name: str, config: EvaluationConfig) -> dict:
     print(f"Found {len(videos)} videos in {len(series)} series")
 
     client = HMAClient()
-    client.cleanup_test_environment(SIGNAL_TYPE)
+    client.cleanup_test_environment()
     if not client.setup_bank(bank_name):
         raise RuntimeError(f"Could not set up bank {bank_name}")
 

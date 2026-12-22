@@ -5,9 +5,9 @@ from typing import Dict, List, Set, Tuple, Optional
 
 from hma.metrics.common import (
     load_and_validate_data, ensure_output_dir, normalize_pairwise_path,
-    load_labels, load_anon_id_map, build_image_to_series_map
+    load_labels, load_anon_id_map
 )
-from hma.metrics.retrieval_pr import load_retrieval_results_csv
+from hma.metrics.retrieval_pr import load_retrieval_results_csv, closest_matches
 
 
 def build_rankings(
@@ -230,7 +230,6 @@ def compute_map_from_retrieval_csv(
     """
     # Load data
     series_to_images = load_labels(labels_path)
-    image_to_series = build_image_to_series_map(series_to_images)
     id_to_path = load_anon_id_map(anon_map_path)
     
     if not content_id_to_image:
@@ -239,28 +238,8 @@ def compute_map_from_retrieval_csv(
     # Load retrieval results (reuse existing function)
     results_by_query = load_retrieval_results_csv(csv_path, result_type)
     
-    # Build rankings from retrieval results
-    rankings: Dict[str, List[Tuple[str, float]]] = {}
-    
-    for query_image, matches in results_by_query.items():
-        query_src = id_to_path.get(query_image, query_image) if id_to_path else query_image
-        query_normalized = normalize_pairwise_path(query_src)
-        
-        if query_normalized not in image_to_series:
-            continue
-        
-        # Map content_ids to image paths
-        ranked_neighbors: List[Tuple[str, float]] = []
-        for match in matches:
-            content_id = str(match["bank_content_id"])
-            if content_id in content_id_to_image:
-                matched_path = content_id_to_image[content_id]
-                matched_normalized = normalize_pairwise_path(matched_path)
-                ranked_neighbors.append((matched_normalized, match["distance"]))
-        
-        if ranked_neighbors:
-            rankings[query_normalized] = ranked_neighbors
-    
+    rankings = closest_matches(results_by_query, content_id_to_image, id_to_path)
+
     compute_map_from_rankings(series_to_images, rankings, output_csv)
 
 

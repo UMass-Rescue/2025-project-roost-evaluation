@@ -4,13 +4,19 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm import tqdm
 from hma.image.tests.test_utils import get_image_files, hash_images_batch
 from hma.results_utils import write_results
-from hma.image.evaluate import Evaluator, _log_info, _log_debug, _log_warning
+from hma.image.evaluate import Evaluator, _log_info, _log_debug, _log_warning, resolve_labels_path
+from hma.metrics.common import load_labels
+
+
+def default_max_k() -> int:
+    """Enough matches for every other image of the largest series, plus the query's own match."""
+    return max(len(images) for images in load_labels(str(resolve_labels_path())).values()) + 1
 
 def main():
     # Read signal_type from env (fresh each call)
     SIGNAL_TYPE = os.getenv("SIGNAL_TYPE", "clip_float")
     OUTPUT_FILE = os.getenv("OUTPUT_FILE", f"topk_test_{SIGNAL_TYPE}_results.csv")
-    MAX_K = int(os.getenv("MAX_K", 5))
+    MAX_K = int(os.getenv("MAX_K") or default_max_k())
     
     evaluator = Evaluator()
     image_files = get_image_files()

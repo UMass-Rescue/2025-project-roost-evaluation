@@ -10,6 +10,7 @@ import json
 import pytest
 
 from hma.metrics.common import (
+    build_image_to_series_map,
     classify_pairs_by_series,
     classify_pairwise_by_series,
 )
@@ -18,12 +19,14 @@ from hma.metrics.map import (
     build_rankings,
     compute_map_from_pairwise,
     compute_map_from_rankings,
+    compute_map_from_retrieval_csv,
 )
 from hma.metrics.precision_recall import (
     compute_precision_recall_from_labeled,
     compute_precision_recall_from_pairwise,
     sweep_thresholds,
 )
+from hma.metrics.retrieval_pr import compute_retrieval_pr_curve, closest_matches
 
 SERIES = {"A": {"a1", "a2", "a3"}, "B": {"b1", "b2"}}
 
@@ -169,3 +172,61 @@ def test_distance_distribution_splits_same_and_different(tmp_path):
     labeled = [(0.1, True), (0.2, True), (0.9, False)]
     same, diff = compute_distance_distribution_from_labeled(labeled, str(tmp_path / "dist.png"))
     assert same == [0.1, 0.2] and diff == [0.9]
+
+
+# Each query's answers from HMA, closest first. Every query matches itself, and a1's nearest
+# other image is from the wrong series.
+ANSWERS = {
+    "a1": [("a1", 0.0), ("b1", 0.3), ("a2", 0.4), ("a3", 0.5), ("b2", 0.9)],
+    "a2": [("a2", 0.0), ("a1", 0.1), ("a3", 0.2), ("b1", 0.7), ("b2", 0.9)],
+    "a3": [("a3", 0.0), ("a2", 0.15), ("a1", 0.2), ("b1", 0.6), ("b2", 0.95)],
+    "b1": [("b1", 0.0), ("b2", 0.05), ("a3", 0.6), ("a2", 0.7), ("a1", 0.8)],
+    "b2": [("b2", 0.0), ("b1", 0.05), ("a1", 0.85), ("a2", 0.9), ("a3", 0.95)],
+}
+CONTENT_IDS = {str(i): item for i, item in enumerate(sorted(ANSWERS), 1)}
+ITEM_TO_ID = {item: cid for cid, item in CONTENT_IDS.items()}
+
+
+def _write_topk_csv(path, ks):
+    """A top-k CSV as the suite writes it: the first k answers of every query, for each k in ks."""
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["image", "k", "bank_content_id", "distance"])
+        for k in ks:
+            for query, answers in ANSWERS.items():
+                for item, distance in answers[:k]:
+                    w.writerow([query, k, ITEM_TO_ID[item], distance])
+    return str(path)
+
+
+class TestClosestMatches:
+    def test_each_image_once_at_its_closest_distance_without_the_query(self):
+        stacked = {"a1": [{"bank_content_id": c, "distance": d} for c, d in
+                          [("1", 0.0), ("1", 0.0), ("4", 0.3), ("2", 0.4), ("4", 0.35)]]}
+        assert closest_matches(stacked, CONTENT_IDS) == {"a1": [("b1", 0.3), ("a2", 0.4)]}
+
+    def test_skips_unknown_content_ids_and_applies_the_anon_map(self):
+        results = {"7": [{"bank_content_id": "99", "distance": 0.1}, {"bank_content_id": "2", "distance": 0.2}]}
+        assert closest_matches(results, CONTENT_IDS, id_to_path={"7": "a1"}) == {"a1": [("a2", 0.2)]}
+
+
+class TestRetrievalMetrics:
+    def test_map_from_topk_counts_each_neighbour_once(self, tmp_path):
+        labels, _ = _write_labels_and_pairwise(tmp_path)
+        stacked, once = tmp_path / "map_stacked.csv", tmp_path / "map_once.csv"
+        compute_map_from_retrieval_csv(_write_topk_csv(tmp_path / "stacked.csv", range(1, 6)), labels,
+                                       str(stacked), content_id_to_image=CONTENT_IDS)
+        compute_map_from_retrieval_csv(_write_topk_csv(tmp_path / "once.csv", [5]), labels,
+                                       str(once), content_id_to_image=CONTENT_IDS)
+        assert stacked.read_text() == once.read_text()
+        rows = {r["series"]: r for r in _rows(stacked)}
+        assert float(rows["A"]["map@2"]) == pytest.approx((0.25 + 1 + 1) / 3)  # a1 finds a2 second
+
+    def test_retrieval_precision_ignores_the_querys_own_match(self):
+        series = {"A": {"a1", "a2"}, "B": {"b1"}}
+        answers = [{"bank_content_id": ITEM_TO_ID[i], "distance": d} for i, d in [("a1", 0.0), ("a2", 0.1), ("b1", 0.6)]]
+        stacked = answers[:1] + answers[:2] + answers  # as the suite writes k = 1, 2, 3
+        for results in ({"a1": answers}, {"a1": sorted(stacked, key=lambda m: m["distance"])}):
+            rows = compute_retrieval_pr_curve(results, series, build_image_to_series_map(series), CONTENT_IDS, max_k=2)
+            assert [(r["k"], r["precision"], r["recall"]) for r in rows] == [(1, 1.0, 1.0), (2, 0.5, 1.0)]
+

@@ -37,7 +37,8 @@ change the top-k size or the threshold sweep, run the suite again instead of the
 # Pairwise distances between every pair of images
 docker compose run --rm evaluation python hma/image/tests/pairwise_test.py
 
-# Top-k matches of each image, for each k up to MAX_K (default 5)
+# Top-k matches of each image, for each k up to MAX_K (default: the largest series size plus one).
+# A MAX_K below the default leaves mAP@k incomplete for the larger k.
 docker compose run --rm -e MAX_K=10 evaluation python hma/image/tests/topk_test.py
 
 # Matches of each image at each threshold from 0 to THRESHOLD_MAX in steps of THRESHOLD_STEP

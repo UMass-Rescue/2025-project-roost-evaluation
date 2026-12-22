@@ -53,6 +53,13 @@ class Evaluator(HMAClient):
             _log_debug(json.dumps(match_resp, indent=2))
 
 
+def resolve_labels_path() -> Path:
+    """The labels file of this run: LABELS_PATH if it exists, otherwise the bundled labels."""
+    labels_path = Path(os.getenv(LABELS_PATH_ENV, "hma/image/resources/labels/images_series_labels.json"))
+    image_dir = Path(os.environ.get("IMAGE_INPUT_DIR", str(image_input_dir)))
+    return ensure_labels_file(labels_path, image_dir)
+
+
 def calculate_metrics(results_dir):
     """Calculate MAP (from retrieval), classification PR (from pairwise), and distance plots."""
     # Import here to avoid circular dependency
@@ -61,9 +68,7 @@ def calculate_metrics(results_dir):
     from hma.metrics.distance_distribution import compute_distance_distribution
     from hma.metrics.common import validate_series_metadata_exists
     
-    labels_path = Path(os.getenv(LABELS_PATH_ENV, "hma/image/resources/labels/images_series_labels.json"))
-    image_dir = Path(os.environ.get("IMAGE_INPUT_DIR", str(image_input_dir)))
-    labels_path = ensure_labels_file(labels_path, image_dir)
+    labels_path = resolve_labels_path()
     
     try:
         validate_series_metadata_exists(str(labels_path))

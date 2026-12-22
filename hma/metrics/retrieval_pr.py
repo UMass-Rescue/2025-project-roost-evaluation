@@ -1,7 +1,7 @@
 """Retrieval Precision-Recall metrics for topk/threshold test results."""
 import argparse
 import csv
-from typing import Dict, List, Set, Optional
+from typing import Dict, List, Set, Optional, Tuple
 
 import numpy as np
 
@@ -76,6 +76,30 @@ def load_retrieval_results_csv(csv_path: str, result_type: str = "threshold") ->
     return results_by_query
 
 
+def closest_matches(
+    results_by_query: Dict[str, List[dict]],
+    content_id_to_image: Dict[str, str],
+    id_to_path: Optional[Dict[str, str]] = None,
+) -> Dict[str, List[Tuple[str, float]]]:
+    """Each query's matched images, closest first: each image once and never the query itself.
+
+    A top-k or threshold CSV repeats a match for every k or threshold that returned it.
+    """
+    ranked: Dict[str, List[Tuple[str, float]]] = {}
+    for query_id, matches in results_by_query.items():
+        query = normalize_pairwise_path(id_to_path.get(query_id, query_id) if id_to_path else query_id)
+        closest: Dict[str, float] = {}
+        for match in matches:
+            path = content_id_to_image.get(str(match["bank_content_id"]))
+            if path is None:
+                continue
+            image = normalize_pairwise_path(path)
+            if image != query and match["distance"] < closest.get(image, float("inf")):
+                closest[image] = match["distance"]
+        ranked[query] = sorted(closest.items(), key=lambda item: item[1])
+    return ranked
+
+
 def compute_retrieval_pr_curve(
     results_by_query: Dict[str, List[dict]],
     series_to_images: Dict[str, Set[str]],
@@ -112,11 +136,8 @@ def compute_retrieval_pr_curve(
     all_recalls: List[List[float]] = []
     k_values = list(range(1, max_k + 1))
     
-    for query_image, matches in results_by_query.items():
-        # Normalize query image path
-        query_src = id_to_path.get(query_image, query_image) if id_to_path else query_image
-        query_normalized = normalize_pairwise_path(query_src)
-        
+    ranked_by_query = closest_matches(results_by_query, content_id_to_image, id_to_path)
+    for query_normalized, ranked in ranked_by_query.items():
         # Get positive set (same series, excluding query)
         if query_normalized not in image_to_series:
             continue
@@ -127,16 +148,8 @@ def compute_retrieval_pr_curve(
         if not positives:
             continue  # Skip if no other images in same series
         
-        # Map content_ids to image paths, keeping track of distances
-        matched_images: List[str] = []
-        matched_distances: List[float] = []
-        for match in matches[:max_k]:
-            content_id = str(match["bank_content_id"])
-            if content_id in content_id_to_image:
-                matched_path = content_id_to_image[content_id]
-                matched_normalized = normalize_pairwise_path(matched_path)
-                matched_images.append(matched_normalized)
-                matched_distances.append(match["distance"])
+        matched_images = [image for image, _ in ranked[:max_k]]
+        matched_distances = [distance for _, distance in ranked[:max_k]]
         
         if not matched_images:
             continue  # Skip if no valid matches
@@ -158,12 +171,10 @@ def compute_retrieval_pr_curve(
             for threshold in thresholds:
                 # Get all matches within threshold (sorted by distance)
                 within_threshold = [img for i, img in enumerate(matched_images) if matched_distances[i] <= threshold]
-                unique_matches = set(within_threshold)
-                tp_k = sum(1 for img in unique_matches if img in positives)
+                tp_k = sum(1 for img in within_threshold if img in positives)
                 
                 precision = tp_k / len(within_threshold) if len(within_threshold) > 0 else 0.0
                 recall = tp_k / len(positives) if len(positives) > 0 else 0.0
-                recall = min(recall, 1.0)
                 
                 precisions.append(precision)
                 recalls.append(recall)
@@ -176,14 +187,10 @@ def compute_retrieval_pr_curve(
                 if k > len(matched_images):
                     break
                 
-                # Count true positives in top-k (deduplicate matches)
-                top_k_matches = matched_images[:k]
-                unique_matches = set(top_k_matches)
-                tp_k = sum(1 for img in unique_matches if img in positives)
+                tp_k = sum(1 for img in matched_images[:k] if img in positives)
                 
                 precision = tp_k / k if k > 0 else 0.0
                 recall = tp_k / len(positives) if len(positives) > 0 else 0.0
-                recall = min(recall, 1.0)
                 
                 precisions.append(precision)
                 recalls.append(recall)

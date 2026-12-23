@@ -33,9 +33,17 @@ HMA rebuilds its index in the background every 60 seconds, and its lookups load 
 within the next 30 seconds, so uploaded images are not searchable at once. Before the first query
 the run waits until a lookup returns the image uploaded last. With the 31 bundled images on an
 Apple M2 Max and the default CPU build, the wait took approximately 40 to 70 seconds. The run prints
-a line that begins with `✗` and exits with status 1 when the input folder holds no images, when no
-upload returns a content ID, or when the lookup does not return the image within
-`INDEX_WAIT_TIMEOUT` seconds (180 by default).
+a line that begins with `✗` and exits with status 1 in each of these cases:
+
+- the input folder holds no images;
+- an upload fails or returns no content ID. Every image is uploaded before the run stops;
+- the lookup does not return the image uploaded last within `INDEX_WAIT_TIMEOUT` seconds (180 by
+  default);
+- the smoke test or a suite cannot hash an image, a lookup fails, or a comparison of two images fails.
+  The suite first writes its results file from the lookups and comparisons that succeeded. The run
+  then stops without running the remaining suites or calculating the metrics.
+
+The `✗` line gives the number of failures and names the first one. The log file names each failure.
 
 ```bash
 docker compose run --rm -e BANK_NAME=SMOKE_TEST evaluation   # smoke test: matches each image once
@@ -254,7 +262,7 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | `ANON_ID_MAP_FILEPATH` | File that stores the mapping from file paths to anonymous identifiers, read before a run and updated after it | `OUTPUT_DIR/file_to_id_map/anon_id_map.json` |
 
 The mapping file, the `content_id_to_*.json` and `series_labels.json` files, the CSV result files
-of a run with `DEANONYMIZE_IMAGE_PATHS=1` and the image evaluation's logs contain the file paths of the evaluated images and videos and are not to be shared
+of a run with `DEANONYMIZE_IMAGE_PATHS=1`, the image evaluation's logs and the terminal output of an image run that stops with `✗` contain the file paths of the evaluated images and videos and are not to be shared
 ([#51](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/51)). The mapping file
 names images by their paths relative to the image folder, so two images with the same relative path
 in different image folders receive the same anonymous identifier.

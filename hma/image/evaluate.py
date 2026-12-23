@@ -8,8 +8,8 @@ from pathlib import Path
 from hma.image.series_labels_utils import get_image_files, image_dir, labels_path
 from hma.metrics.common import missing_images, validate_series_metadata_exists
 from hma.series_labels_utils import relative_name
-from hma.logging_utils import get_logger  # noqa: F401 (re-exported to the tests)
-from hma.logging_utils import setup_logging, get_log_file, _log_debug, _log_info, _log_warning, _log_error
+from hma.logging_utils import get_logger, _log_warning  # noqa: F401 (re-exported to the tests and suites)
+from hma.logging_utils import setup_logging, get_log_file, _log_debug, _log_info, _log_error
 from hma.hma_client import HMAClient, match_url, wait_until_found
 from hma.results_utils import get_results_dir, load_content_id_mapping, save_content_id_mapping
 from datetime import datetime
@@ -20,14 +20,19 @@ SIGNAL_TYPE = os.getenv("SIGNAL_TYPE", "clip_float")
 
 class Evaluator(HMAClient):
     def match_uploaded_files(self, files_to_send, signal_type: str):
-        """Match each uploaded file using batch hashing + per-file lookup."""
+        """Match each uploaded file using batch hashing + per-file lookup.
+
+        Raises RuntimeError after the last file when any file could not be hashed or looked up; the log names each.
+        """
         batch_size = int(os.getenv("HASH_BATCH_SIZE", "32"))
         _log_info(f"Batch hashing {len(files_to_send)} files for matching (batch_size={batch_size})...")
         batch_results = self.hash_local_content_batch(files_to_send, signal_type=signal_type, batch_size=batch_size)
+        failed = []
         for match_file_path, hash_resp in zip(files_to_send, batch_results):
             _log_debug(match_file_path)
-            if not isinstance(hash_resp, dict) or signal_type not in hash_resp:
-                _log_warning(f"Hash failed for {match_file_path}: {hash_resp}")
+            if not isinstance(hash_resp, dict) or not hash_resp.get(signal_type):
+                _log_debug(f"Hash failed for {match_file_path}: {hash_resp}")
+                failed.append(match_file_path)
                 continue
             signal = hash_resp[signal_type]
             data = {
@@ -45,9 +50,16 @@ class Evaluator(HMAClient):
                     }
                 else:
                     match_resp = {'status': 'failure', 'error': response.text}
+                    failed.append(match_file_path)
             except RequestException as e:
                 match_resp = {'status': 'failure', 'error': str(e)}
+                failed.append(match_file_path)
             _log_debug(json.dumps(match_resp, indent=2))
+        if failed:
+            raise RuntimeError(
+                f"{len(failed)} of {len(files_to_send)} files could not be hashed or looked up, "
+                f"for example {relative_name(failed[0], image_dir())}; see the log."
+            )
 
 
 # The test suites that a full run imports and runs
@@ -74,8 +86,8 @@ def stop_run(message: str) -> None:
 def upload_and_wait(evaluator: Evaluator, bank_name: str) -> list:
     """Upload the images to bank_name, save their content IDs and wait until HMA's lookups find them.
 
-    Exits with status 1 when there are no images, no upload returns a content ID or the images do not become
-    searchable within INDEX_WAIT_TIMEOUT seconds.
+    Exits with status 1 when there are no images, an upload fails or returns no content ID, or the images do not
+    become searchable within INDEX_WAIT_TIMEOUT seconds.
     """
     root = image_dir()
     files_to_send = get_image_files(root)
@@ -84,15 +96,13 @@ def upload_and_wait(evaluator: Evaluator, bank_name: str) -> list:
             raise RuntimeError(f"No images found in {root}.")
         print(f"Uploading {len(files_to_send)} images to bank...")
         content_id_to_image = evaluator.upload_files_to_bank(files_to_send, bank_name)
-        if not content_id_to_image:
-            raise RuntimeError("No upload returned a content ID, so the matches cannot be mapped back to images.")
         content_id_map_file = save_content_id_mapping(
             {cid: relative_name(path, root) for cid, path in content_id_to_image.items()}, SIGNAL_TYPE
         )
         _log_info(f"Saved content_id mapping to {content_id_map_file} ({len(content_id_to_image)} entries)")
         content_id, path = next(reversed(content_id_to_image.items()))
         (hashed,) = evaluator.hash_local_content_batch([path], signal_type=SIGNAL_TYPE)
-        if not isinstance(hashed, dict) or SIGNAL_TYPE not in hashed:
+        if not isinstance(hashed, dict) or not hashed.get(SIGNAL_TYPE):
             raise RuntimeError(f"Could not hash {path} to check that HMA's index is searchable: {hashed}")
         _log_info("Waiting until HMA's lookups find the uploaded images...")
         timeout = float(os.getenv("INDEX_WAIT_TIMEOUT") or 180)
@@ -331,10 +341,9 @@ def run_all_tests():
                 
         except Exception as e:
             print()  # Newline on error
-            _log_error(f"Test {fname} failed: {e}")
             import traceback
-            _log_error(traceback.format_exc())
-            raise
+            _log_debug(traceback.format_exc())  # the log file holds the traceback; the console prints the ✗ line
+            stop_run(f"{fname} failed: {e}")
     
     print(f"✓ All tests completed. Logs: {get_log_file()}")
     
@@ -372,7 +381,10 @@ def main():
             stop_run(f"Could not set up bank {BANK_NAME} in HMA.")
         files_to_send = upload_and_wait(evaluator, BANK_NAME)
         _log_info(f"Testing signal_type={SIGNAL_TYPE}")
-        evaluator.match_uploaded_files(files_to_send, SIGNAL_TYPE)
+        try:
+            evaluator.match_uploaded_files(files_to_send, SIGNAL_TYPE)
+        except RuntimeError as e:
+            stop_run(str(e))
         
         print(f"✓ Smoke test completed. Logs: {get_log_file()}")
     else:

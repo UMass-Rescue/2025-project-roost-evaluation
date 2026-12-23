@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import re
+import sys
 
 import pytest
 
@@ -119,9 +120,14 @@ def _stops_the_run(image_run, evaluator, capsys, message):
     assert stopped.value.code == 1 and message in capsys.readouterr().out
 
 
-def test_upload_and_wait_stops_the_run_without_content_ids(image_run, monkeypatch, capsys, tmp_path):
+class _FailingUploads(_Evaluator):
+    def upload_files_to_bank(self, files, bank_name):
+        raise RuntimeError("1 of 2 uploads failed or returned no content ID, for example imgs/s/b.jpg; see the log.")
+
+
+def test_upload_and_wait_stops_the_run_when_an_upload_fails(image_run, monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(image_run, "wait_until_found", lambda *args: pytest.fail("should not wait"))
-    _stops_the_run(image_run, _Evaluator({}), capsys, "No upload returned a content ID")
+    _stops_the_run(image_run, _FailingUploads({}), capsys, "✗ 1 of 2 uploads failed or returned no content ID")
     assert not list(tmp_path.rglob("content_id_to_image_*.json"))  # no empty mapping for the mAP command
 
 
@@ -309,3 +315,98 @@ def test_threshold_suite_writes_each_matched_pair_once(image_folder, monkeypatch
     write_matches(results, "clip_float")
     rows = read_csv_rows(get_results_dir() / "threshold_matches_clip_float.csv")
     assert rows == [{"query_image": "a.jpg", "matched_image": "s/b.jpg", "distance": "0.07", "threshold": "0.1"}]
+
+
+class _SuiteHMA:
+    """HMA as the suites see it: s/b.jpg cannot be hashed, and lookups and comparisons fail for unlabeled.jpg."""
+
+    def hash_local_content_batch(self, paths, signal_type, batch_size):
+        return [{signal_type: ""} if p.endswith("b.jpg") else {signal_type: p} for p in paths]  # as HMA does
+
+    def match_with_signal_topk(self, signal, k, signal_type):
+        if signal.endswith("unlabeled.jpg"):
+            raise ConnectionError("lookup down")
+        return {"status": "success", "matches": [{"bank_content_id": 1, "distance": "0.0"}]}
+
+    match_with_signal_threshold = match_with_signal_topk
+
+    def compare_hashes(self, hash1, hash2, signal_type):
+        if hash2.endswith("unlabeled.jpg"):
+            return {"status": "failure", "error": "comparer down"}
+        return {"status": "success", "result": [True, 0.0]}
+
+
+@pytest.mark.parametrize("suite, results, failures, kept", [
+    ("topk_test", "topk_test_*", r"10 of 30 top-k lookups failed, for example unlabeled\.jpg at k \d+: the lookup raised",
+     {"a.jpg", "c.jpg"}),
+    ("threshold_test", "threshold_test_*", r"11 of 33 threshold lookups failed, for example unlabeled\.jpg at threshold",
+     {"a.jpg", "c.jpg"}),
+    ("pairwise_test", "pairwise_*", r"2 of 3 pairwise comparisons failed, for example \S+ and unlabeled\.jpg: comparer down",
+     {("a.jpg", "c.jpg", "True")}),
+])
+def test_a_suite_writes_its_results_then_names_each_kind_of_failure(image_folder, monkeypatch, suite, results, failures, kept):
+    import importlib
+
+    (image_folder / "c.jpg").write_bytes(b"x")
+    module = importlib.import_module(f"hma.image.tests.{suite}")
+    monkeypatch.setattr(module, "Evaluator", _SuiteHMA)
+    monkeypatch.setenv("DEANONYMIZE_IMAGE_PATHS", "1")
+    for name in ("LABELS_PATH", "MAX_K", "THRESHOLD_MAX", "THRESHOLD_STEP"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(RuntimeError, match=rf"^1 of 4 images could not be hashed, for example s/b\.jpg; {failures}"):
+        module.main()
+    (written,) = (image_folder.parent / "out").rglob(f"{results}.csv")
+    rows = read_csv_rows(written)
+    if suite == "pairwise_test":  # the failed pairs are left out, and the file keeps its columns
+        assert {(r["image1"], r["image2"], r["matched"]) for r in rows} == kept
+    else:
+        assert {r["image"] for r in rows} == kept
+
+
+def test_a_suite_that_fails_stops_the_run(recording, image_folder, monkeypatch, capsys):
+    import types
+
+    def fail():
+        raise RuntimeError("1 of 3 top-k lookups failed")
+
+    monkeypatch.setitem(sys.modules, "tests", types.ModuleType("tests"))
+    monkeypatch.setitem(sys.modules, "tests.boom_test", types.SimpleNamespace(main=fail))
+    (image_folder.parent / "suites").mkdir()
+    (image_folder.parent / "suites" / "boom_test.py").write_text("")
+    monkeypatch.setattr(recording, "SUITES_DIR", str(image_folder.parent / "suites"))
+    monkeypatch.setattr(recording, "upload_and_wait", lambda *args: None)
+    monkeypatch.setattr(recording, "calculate_metrics", lambda *args: pytest.fail("a failed suite is not scored"))
+    monkeypatch.delenv("LABELS_PATH", raising=False)
+    with pytest.raises(SystemExit) as stopped:
+        recording.run_all_tests()
+    assert stopped.value.code == 1
+    assert "✗ boom_test.py failed: 1 of 3 top-k lookups failed" in capsys.readouterr().out
+
+
+def test_a_smoke_test_that_cannot_match_a_file_stops_the_run(recording, image_folder, monkeypatch, capsys):
+    def match(self, files, signal_type):
+        raise RuntimeError("1 of 2 files could not be hashed or looked up, for example a.jpg; see the log.")
+
+    monkeypatch.setenv("EVAL_MODE", "smoke")
+    monkeypatch.setattr(recording, "upload_and_wait", lambda *args: ["a.jpg", "s/b.jpg"])
+    monkeypatch.setattr(_RecordingEvaluator, "match_uploaded_files", match, raising=False)
+    with pytest.raises(SystemExit) as stopped:
+        recording.main()
+    out = capsys.readouterr().out
+    assert stopped.value.code == 1 and "✗ 1 of 2 files could not be hashed or looked up" in out
+    assert "Smoke test completed" not in out
+
+
+def test_smoke_matching_names_the_files_it_could_not_hash_or_look_up(image_folder, monkeypatch):
+    from hma.image import evaluate
+
+    class _Response:
+        ok, text = False, "lookup down"
+
+    evaluator = evaluate.Evaluator()
+    monkeypatch.setattr(evaluator, "hash_local_content_batch",
+                        lambda paths, **kwargs: [{}, {"clip_float": "sig"}, {"clip_float": "sig"}])
+    monkeypatch.setattr(evaluate.requests, "post", lambda *args, **kwargs: _Response())
+    files = [str(image_folder / name) for name in ("a.jpg", "s/b.jpg", "unlabeled.jpg")]
+    with pytest.raises(RuntimeError, match="3 of 3 files could not be hashed or looked up, for example a.jpg;"):
+        evaluator.match_uploaded_files(files, "clip_float")

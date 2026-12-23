@@ -9,9 +9,16 @@ from hma.image.evaluate import Evaluator, _log_info, _log_debug, _log_warning, r
 from hma.metrics.common import load_labels
 
 
+# The depth of a run without series, which has no largest series to size it by
+NO_SERIES_MAX_K = 10
+
+
 def default_max_k() -> int:
     """Enough matches for every other image of the largest series, plus the query's own match."""
-    return max(len(images) for images in load_labels(str(resolve_labels_path())).values()) + 1
+    labels_file = resolve_labels_path()
+    if labels_file is None:
+        return NO_SERIES_MAX_K
+    return max(len(images) for images in load_labels(str(labels_file)).values()) + 1
 
 def main():
     # Read signal_type from env (fresh each call)

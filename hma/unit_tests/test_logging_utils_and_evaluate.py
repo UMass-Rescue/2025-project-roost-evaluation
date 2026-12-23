@@ -6,6 +6,7 @@ so moving the code into shared modules must not break those imports.
 
 import json
 import logging
+import os
 import re
 
 import pytest
@@ -62,6 +63,13 @@ def test_topk_suite_retrieves_the_largest_series_and_the_query_itself(tmp_path, 
     labels.write_text('{"A": ["a1", "a2", "a3"], "B": ["b1", "b2"]}')
     monkeypatch.setenv("LABELS_PATH", str(labels))
     assert default_max_k() == 4
+
+
+def test_topk_suite_without_series_retrieves_a_fixed_depth(image_folder, monkeypatch):
+    from hma.image.tests.topk_test import NO_SERIES_MAX_K, default_max_k
+
+    monkeypatch.delenv("LABELS_PATH", raising=False)
+    assert default_max_k() == NO_SERIES_MAX_K
 
 
 class _Evaluator:
@@ -204,18 +212,36 @@ def recording(monkeypatch):
     return evaluate
 
 
-@pytest.mark.parametrize("folder, message", [
-    ("imgs", "No series with ≥2 files"),  # no subfolder with two images and no LABELS_PATH
-    ("nowhere", "The image folder .*nowhere does not exist"),
+@pytest.mark.parametrize("folder, labels, message", [
+    ("nowhere", None, "The image folder .*nowhere does not exist"),
+    ("imgs", '{"A": ["a.jpg", "gone.jpg"]}', ".*names images that are not in"),
 ])
-def test_bad_labels_stop_the_run_before_hma_is_touched(recording, image_folder, monkeypatch, capsys, folder, message):
+def test_bad_labels_stop_the_run_before_hma_is_touched(
+    recording, image_folder, tmp_path, monkeypatch, capsys, folder, labels, message
+):
     monkeypatch.delenv("LABELS_PATH", raising=False)
+    if labels:
+        (tmp_path / "labels.json").write_text(labels)
+        monkeypatch.setenv("LABELS_PATH", str(tmp_path / "labels.json"))
     monkeypatch.setenv("IMAGE_INPUT_DIR", str(image_folder.parent / folder))
     with pytest.raises(SystemExit) as stopped:
         recording.run_all_tests()
     out = capsys.readouterr().out
     assert stopped.value.code == 1 and re.search(f"✗ Cannot use the labels: {message}", out)
     assert _RecordingEvaluator.calls == []
+
+
+def test_a_run_without_series_writes_the_matches_and_skips_the_metrics(recording, image_folder, monkeypatch, capsys):
+    monkeypatch.delenv("LABELS_PATH", raising=False)
+    monkeypatch.setattr(recording, "upload_and_wait", lambda *args: _RecordingEvaluator.calls.append("upload"))
+    (image_folder.parent / "no_suites").mkdir()
+    monkeypatch.setattr(recording, "SUITES_DIR", str(image_folder.parent / "no_suites"))  # so that no HMA is needed
+    monkeypatch.setattr(recording, "calculate_metrics", lambda *args: pytest.fail("there is nothing to score"))
+    recording.run_all_tests()  # returns, so the exit status is 0
+    out = capsys.readouterr().out
+    assert recording.NO_SERIES_MESSAGE in out and "No metrics calculated" in out
+    assert _RecordingEvaluator.calls == ["cleanup", "setup_bank", "upload"]
+    assert "LABELS_PATH" not in os.environ
 
 
 @pytest.mark.parametrize("eval_mode", ["smoke", "test"])

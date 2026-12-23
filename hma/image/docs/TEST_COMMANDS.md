@@ -10,7 +10,8 @@ and what each test suite measures in [EVALUATION_DESCRIPTION.md](EVALUATION_DESC
 
 Both delete all data in HMA's database and upload the test images. The smoke test matches each
 image once; the full evaluation runs the pairwise, top-k and threshold suites and then computes the
-metrics.
+metrics, except in a run without series
+([Run on other images](../../README.md#run-on-other-images)), which computes no metric.
 
 ```bash
 docker compose run --rm -e BANK_NAME=SMOKE_TEST evaluation   # smoke test
@@ -37,7 +38,7 @@ change the top-k size or the threshold sweep, run the suite again instead of the
 # Pairwise distances between every pair of images
 docker compose run --rm evaluation python hma/image/tests/pairwise_test.py
 
-# Top-k matches of each image, for each k up to MAX_K (default: the largest series size plus one).
+# Top-k matches of each image, for each k up to MAX_K (default: the largest series size plus one, or 10 without series).
 # A MAX_K below the default leaves mAP@k incomplete for the larger k.
 docker compose run --rm -e MAX_K=10 evaluation python hma/image/tests/topk_test.py
 

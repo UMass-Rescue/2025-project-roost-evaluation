@@ -90,10 +90,10 @@ class TestImageLabels:
         assert built == tmp_path / "results" / image_labels.BUILT_LABELS_FILENAME
         assert json.loads(built.read_text()) == {"s1": ["s1/a.png", "s1/b.png"]}
 
-    def test_a_flat_folder_needs_a_labels_file(self, tmp_path):
-        touch(tmp_path, "media/a.png", "media/b.png")
-        with pytest.raises(ValueError, match="set LABELS_PATH"):
-            image_labels.labels_path(tmp_path / "media", tmp_path / "results")
+    def test_a_folder_without_series_has_no_labels(self, tmp_path):
+        touch(tmp_path, "media/a.png", "media/b.png", "media/s1/c.png")
+        assert image_labels.labels_path(tmp_path / "media", tmp_path / "results") is None
+        assert not (tmp_path / "results").exists()
 
     def test_an_image_is_named_by_its_path_in_the_image_folder(self, tmp_path):
         assert shared.relative_name(tmp_path / "media/s1/a.png", tmp_path / "media") == "s1/a.png"

@@ -22,16 +22,17 @@ def get_image_files(image_dir: Path) -> list[str]:
     return shared.get_media_files(image_dir, shared.IMAGE_EXTENSIONS)
 
 
-def labels_path(root: Path, results_dir: Path) -> Path:
-    """LABELS_PATH, else the bundled labels for the bundled images, else labels built from root's series subfolders into results_dir."""
+def labels_path(root: Path, results_dir: Path) -> Path | None:
+    """LABELS_PATH, else the bundled labels for the bundled images, else labels built from root's series subfolders
+    into results_dir, else None when root has no series subfolder."""
     if os.getenv("LABELS_PATH"):
         return Path(os.environ["LABELS_PATH"])
     if root.resolve() == BUNDLED_IMAGE_DIR:
         return BUNDLED_LABELS
     try:
         labels = shared.find_series(root, shared.IMAGE_EXTENSIONS, relative=True)
-    except ValueError as e:
-        raise ValueError(f"{e}. Without subfolders of at least two images each, set LABELS_PATH to a labels file.") from e
+    except ValueError:  # no subfolder holds two images
+        return None
     built = results_dir / BUILT_LABELS_FILENAME
     built.parent.mkdir(parents=True, exist_ok=True)
     built.write_text(json.dumps(labels, indent=2))

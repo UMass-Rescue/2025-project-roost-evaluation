@@ -51,7 +51,7 @@ individual suites, recomputing the metrics) are listed in
 ### Run on other images
 
 Set `IMAGE_INPUT_DIR` to a folder of images. The run takes the [series](#labels-file) of the images
-from one of two places:
+from one of two places, or runs without series:
 
 - **Series subfolders:** when `LABELS_PATH` is not set, each subfolder directly inside the image
   folder that holds at least two images, at any depth below it, is one series, named after the
@@ -61,6 +61,16 @@ from one of two places:
   The run writes the series it found to `series_labels.json` in its results folder.
 - **A labels file:** `LABELS_PATH` names a [labels file](#labels-file), for example for a folder
   without subfolders.
+- **No series:** when `LABELS_PATH` is not set and no subfolder holds at least two images, the run
+  uploads and queries the images and writes the pairwise, top-k and threshold
+  [result files](#result-files), which record the images that each image matches and at which
+  distance. It computes no metric, because every metric scores matches against the series, and exits
+  with status 0. A threshold can then be chosen by examining which images match at which distance.
+  The pairwise file records the exact distance of every pair of images. The threshold file records
+  the matches at the distances of the threshold sweep, which are 0.2 apart by default for
+  `clip_float`; `THRESHOLD_STEP=0.05` gives a finer sweep. With `DEANONYMIZE_IMAGE_PATHS=1` the result
+  files name the images, and `content_id_to_image_<signal_type>.json` names the images behind the matched
+  content IDs.
 
 For a folder `my_images/` in the repository root:
 
@@ -74,10 +84,10 @@ docker compose run --rm -e EVAL_MODE=test \
   evaluation
 ```
 
-Before uploading any image, the run checks the series. When the image folder does not exist, when
-`LABELS_PATH` is not set and no subfolder holds at least two images, when a series in the labels file
-holds fewer than two images, or when the labels file names an image that is not in the image folder,
-the run prints a line that begins with `✗ Cannot use the labels` and exits with status 1.
+Before uploading any image, the run checks the series. When the image folder does not exist, when a
+series in the labels file holds fewer than two images, or when the labels file names an image that is
+not in the image folder, the run prints a line that begins with `✗ Cannot use the labels` and exits
+with status 1.
 
 ### Labels file
 
@@ -126,6 +136,7 @@ A full evaluation (`EVAL_MODE=test`) writes its results to
 | `precision_recall_<signal_type>_curve.png` | The precision-recall curve |
 | `distance_distribution_<signal_type>.png` | Histograms of the distances between images of the same series and of different series |
 
+A run without series writes only the pairwise, top-k and threshold files and the content ID mapping.
 The mAP is computed from the top-k file and the content ID mapping. When the mapping is missing,
 unreadable or empty, the mAP line prints `✗ Cannot read the content ID mapping` or
 `✗ The content ID mapping ... is not a non-empty JSON object` and no mAP file is written. When any
@@ -213,10 +224,10 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | Variable | Effect | Default |
 | --- | --- | --- |
 | `IMAGE_INPUT_DIR` | Folder of images to evaluate | `hma/image/resources/images/` |
-| `LABELS_PATH` | Labels file that groups the images into series | The bundled labels file for the bundled images; for any other folder, labels built from its series subfolders ([Run on other images](#run-on-other-images)) |
+| `LABELS_PATH` | Labels file that groups the images into series | The bundled labels file for the bundled images; for any other folder, labels built from its series subfolders, or no labels when it has no series subfolder ([Run on other images](#run-on-other-images)) |
 | `BANK_NAME` | Bank to create in HMA | `TEST_BANK_DATA` |
 | `SIGNAL_TYPE` | Signal used for matching: `clip_float`, or `clip` once enabled ([Signal types](#signal-types)) | `clip_float` |
-| `MAX_K` | Largest k of the top-k suite | The number of images in the largest series of the labels file, plus one for the query's own match (13 for the bundled images) |
+| `MAX_K` | Largest k of the top-k suite | The number of images in the largest series of the labels file, plus one for the query's own match (13 for the bundled images); 10 for a run without series |
 | `THRESHOLD_MAX` | Largest threshold of the threshold suite | `1.0` for `clip_float`, `100` for `clip` |
 | `THRESHOLD_STEP` | Step of the threshold suite | `0.2` for `clip_float`, `20` for `clip` |
 | `INDEX_WAIT_TIMEOUT` | Seconds to wait until HMA's lookups find the uploaded images before the run exits with status 1 | `180` |
@@ -224,8 +235,8 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | `DEANONYMIZE_IMAGE_PATHS` | `1` writes file paths into the CSV result files instead of anonymous identifiers: image paths relative to the image folder, and video paths as the video evaluation finds them | anonymization on |
 | `ANON_ID_MAP_FILEPATH` | File that stores the mapping from file paths to anonymous identifiers, read before a run and updated after it | `OUTPUT_DIR/file_to_id_map/anon_id_map.json` |
 
-The mapping file, the `content_id_to_*.json` and `series_labels.json` files and the image
-evaluation's logs contain the file paths of the evaluated images and videos and are not to be shared
+The mapping file, the `content_id_to_*.json` and `series_labels.json` files, the CSV result files
+of a run with `DEANONYMIZE_IMAGE_PATHS=1` and the image evaluation's logs contain the file paths of the evaluated images and videos and are not to be shared
 ([#51](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/51)). The mapping file
 names images by their paths relative to the image folder, so two images with the same relative path
 in different image folders receive the same anonymous identifier.

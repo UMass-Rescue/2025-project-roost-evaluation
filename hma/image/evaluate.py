@@ -50,6 +50,15 @@ class Evaluator(HMAClient):
             _log_debug(json.dumps(match_resp, indent=2))
 
 
+# The test suites that a full run imports and runs
+SUITES_DIR = os.path.join(os.path.dirname(__file__), "tests")
+
+NO_SERIES_MESSAGE = (
+    "No series found: no subfolder of the image folder holds at least two images and LABELS_PATH is not set. "
+    "The run writes the matches and distances; mAP, precision-recall and the distance distribution need series."
+)
+
+
 def report_failure(message: str) -> None:
     """Print a failure line that begins with ✗ and log it."""
     print(f"✗ {message}")
@@ -94,8 +103,8 @@ def upload_and_wait(evaluator: Evaluator, bank_name: str) -> list:
     return files_to_send
 
 
-def resolve_labels_path() -> Path:
-    """The labels file of this run (see labels_path in hma/image/series_labels_utils.py)."""
+def resolve_labels_path() -> Path | None:
+    """The labels file of this run, or None without series (see labels_path in hma/image/series_labels_utils.py)."""
     return labels_path(image_dir(), get_results_dir())
 
 
@@ -230,11 +239,15 @@ def run_all_tests():
         if not image_dir().is_dir():
             raise ValueError(f"The image folder {image_dir()} does not exist.")
         labels_file = resolve_labels_path()
-        check_labels(labels_file, image_dir())
+        if labels_file:
+            check_labels(labels_file, image_dir())
+            os.environ["LABELS_PATH"] = str(labels_file)
+            _log_info(f"Labels file: {labels_file}")
+        else:
+            print(NO_SERIES_MESSAGE)
+            _log_info(NO_SERIES_MESSAGE)
     except ValueError as e:
         stop_run(f"Cannot use the labels: {e}")
-    os.environ["LABELS_PATH"] = str(labels_file)
-    _log_info(f"Labels file: {labels_file}")
     
     evaluator = Evaluator()
     evaluator.cleanup_test_environment()
@@ -246,8 +259,7 @@ def run_all_tests():
         stop_run(f"Could not set up bank {BANK_NAME} in HMA.")
     upload_and_wait(evaluator, BANK_NAME)
     
-    test_dir = os.path.join(os.path.dirname(__file__), "tests")
-    test_files = [f for f in os.listdir(test_dir) if f.endswith("_test.py")]
+    test_files = [f for f in os.listdir(SUITES_DIR) if f.endswith("_test.py")]
     _log_info(f"Found {len(test_files)} test files: {test_files}")
     print(f"Found {len(test_files)} test files")
     # Flush to ensure output is visible
@@ -287,10 +299,14 @@ def run_all_tests():
     
     print(f"✓ All tests completed. Logs: {get_log_file()}")
     
-    # Calculate MAP metrics
-    print("\nCalculating MAP metrics...")
-    _log_info("Calculating MAP metrics...")
-    metrics_written = calculate_metrics(get_results_dir(), labels_file)
+    # Calculate MAP metrics; a run without series has nothing to score
+    if labels_file:
+        print("\nCalculating MAP metrics...")
+        _log_info("Calculating MAP metrics...")
+        metrics_written = calculate_metrics(get_results_dir(), labels_file)
+    else:
+        print(f"\nNo metrics calculated, because the run has no series. Matches and distances: {get_results_dir()}")
+        metrics_written = True
     
     # Print elapsed time
     elapsed_time = time.time() - start_time

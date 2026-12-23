@@ -43,12 +43,13 @@ docker compose run --rm evaluation python hma/image/tests/pairwise_test.py
 docker compose run --rm -e MAX_K=10 evaluation python hma/image/tests/topk_test.py
 
 # Matches of each image at each threshold from 0 to THRESHOLD_MAX in steps of THRESHOLD_STEP
-# (defaults 1.0 and 0.2 for clip_float; 100 and 20 for clip)
+# (defaults 0.5 and 0.05 for clip_float; 100 and 20 for clip)
 docker compose run --rm -e THRESHOLD_MAX=1.0 -e THRESHOLD_STEP=0.1 evaluation python hma/image/tests/threshold_test.py
 ```
 
-`THRESHOLD_STEP` affects only the threshold suite: the precision-recall file of the full evaluation
-always uses 200 thresholds spread over the observed distances.
+`THRESHOLD_MAX` and `THRESHOLD_STEP` set the thresholds of the threshold suite and of the Match
+precision-recall computed from it. The pairwise precision-recall file of the full evaluation always
+uses 200 thresholds spread over the observed distances.
 
 ## Recompute the metrics
 

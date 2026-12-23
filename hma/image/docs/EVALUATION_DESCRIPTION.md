@@ -16,15 +16,16 @@
 - **Goal**: Test how match results change as a score threshold varies.
 - **How it works**: Builds a threshold sweep based on `SIGNAL_TYPE`, then calls `Evaluator.match_local_content_threshold(image_path, threshold, SIGNAL_TYPE)`.
   - For `SIGNAL_TYPE=clip`: thresholds are integers from 0..`THRESHOLD_MAX` (inclusive) stepping by `THRESHOLD_STEP`.
-  - For `SIGNAL_TYPE=clip_float`: thresholds are floats from 0.0..`THRESHOLD_MAX` using `numpy.linspace`.
+  - For `SIGNAL_TYPE=clip_float`: thresholds are floats from 0.0..`THRESHOLD_MAX` (inclusive) stepping by `THRESHOLD_STEP`, rounded to six decimals.
 - **Inputs**:
   - Images from `get_image_files()` in `tests/test_utils.py`; the directory is controlled by `IMAGE_INPUT_DIR` (env var). If unset, the bundled images in `hma/image/resources/images/` are used.
   - Env vars:
     - `SIGNAL_TYPE` (default `clip_float`; when run through `evaluate.py`, the suite receives the `SIGNAL_TYPE` of that run)
-    - `THRESHOLD_MAX` (default `100` for `clip`, `1.0` for `clip_float`)
-    - `THRESHOLD_STEP` (default `20` for `clip`, `0.2` for `clip_float`)
+    - `THRESHOLD_MAX` (default `100` for `clip`, `0.5` for `clip_float`)
+    - `THRESHOLD_STEP` (default `20` for `clip`, `0.05` for `clip_float`)
     - `OUTPUT_FILE` (default `threshold_test_<signal_type>_results.csv`)
-- **Output**: CSV with one row per match, with the columns `image`, `threshold`, `bank_content_id` and `distance`. A query that fails or returns no match adds no row.
+- **Output**: CSV with one row per match, with the columns `image`, `threshold`, `bank_content_id` and `distance`. A query that fails or returns no match adds no row. The suite also writes `threshold_matches_<signal_type>.csv`, with each returned pair of images once, when the run's content ID mapping exists.
+- **Metric**: the full evaluation computes the Match precision-recall from this file: at each threshold, the precision, recall and F1 of the images HMA returned, written to `match_precision_recall_<signal_type>_results.csv` and a curve.
 - **Progress/Logging**: Uses `tqdm` for terminal progress and the shared logger for detailed logs.
 
 ### Pairwise Signal Comparison (`tests/pairwise_test.py`)

@@ -122,6 +122,32 @@ def write_csv_rows(path, rows) -> None:
         writer.writerows(rows)
 
 
+def _anonymized(results: list[dict], item_key: str = "image") -> list[dict]:
+    """The results with each file path replaced by its anonymous identifier, unless DEANONYMIZE_IMAGE_PATHS=1."""
+    if not _should_anonymize():
+        return results
+    _validate_results_for_anonymization(results)
+    store = PathIdStore.from_env()
+    id_map = store.get_ids_for_paths(_collect_item_paths(results, item_key))
+    anonymized = _anonymize_results(results, id_map, item_key)
+    if store.has_persistence:
+        store.save()
+    return anonymized
+
+
+def write_matched_pairs(pairs: list[dict], filename: str) -> str:
+    """Write image pairs (image1 the query, image2 the matched image, distance, threshold) to the results folder.
+
+    The images are named as in the other result files: anonymized unless DEANONYMIZE_IMAGE_PATHS=1.
+    """
+    output_path = get_results_dir() / filename
+    with open(output_path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["query_image", "matched_image", "distance", "threshold"])
+        writer.writerows([p["image1"], p["image2"], p["distance"], p["threshold"]] for p in _anonymized(pairs))
+    return str(output_path)
+
+
 def write_results(results, filename, item_key="image", root=None):
     """Write results (list of dicts) to a CSV file in the timestamped results directory.
 
@@ -135,16 +161,7 @@ def write_results(results, filename, item_key="image", root=None):
         keys = _item_keys(item_key)
         names = {path: relative_name(path, root) for path in _collect_item_paths(results, item_key)}
         results = [{k: names.get(v, v) if k in keys else v for k, v in item.items()} for item in results]
-    results_to_write = results
-
-    if _should_anonymize():
-        _validate_results_for_anonymization(results)
-        paths = _collect_item_paths(results, item_key)
-        store = PathIdStore.from_env()
-        id_map = store.get_ids_for_paths(paths)
-        results_to_write = _anonymize_results(results, id_map, item_key)
-        if store.has_persistence:
-            store.save()
+    results_to_write = _anonymized(results, item_key)
 
     # Write CSV instead of JSON
     is_pairwise = filename.startswith("pairwise_")

@@ -126,6 +126,9 @@ def calculate_metrics(results_dir, labels_file: Path) -> bool:
     from hma.metrics.map import compute_map_from_retrieval_csv
     from hma.metrics.precision_recall import compute_precision_recall_from_pairwise
     from hma.metrics.distance_distribution import compute_distance_distribution
+    from hma.metrics.match_precision_recall import compute_match_precision_recall
+    from hma.metrics.precision_recall import match_line
+    from hma.image.tests.threshold_test import suite_thresholds
 
     ok = True
 
@@ -137,6 +140,12 @@ def calculate_metrics(results_dir, labels_file: Path) -> bool:
         output_root = Path(os.getenv("OUTPUT_DIR", "./results"))
         anon_map_path = output_root / "file_to_id_map" / "anon_id_map.json"
     
+    # Without the content IDs saved at upload, no match maps back to an image; each step that needs them reports this
+    try:
+        content_id_to_image, mapping_error = load_content_id_mapping(results_dir, SIGNAL_TYPE), None
+    except ValueError as e:
+        content_id_to_image, mapping_error = {}, e
+
     # Look for CSV file only
     pairwise_file = results_dir / f"pairwise_{SIGNAL_TYPE}_compare.csv"
     
@@ -159,8 +168,8 @@ def calculate_metrics(results_dir, labels_file: Path) -> bool:
         try:
             _log_info(f"Computing MAP@k from {result_type} retrieval results for {SIGNAL_TYPE}...")
             print(f"  MAP@k ({result_type}) for {SIGNAL_TYPE}...", end=" ", flush=True)
-            # Without the content IDs saved at upload, no match maps back to an image
-            content_id_to_image = load_content_id_mapping(results_dir, SIGNAL_TYPE)
+            if mapping_error:
+                raise mapping_error
             compute_map_from_retrieval_csv(
                 str(retrieval_csv),
                 str(labels_file),
@@ -177,6 +186,36 @@ def calculate_metrics(results_dir, labels_file: Path) -> bool:
             _log_error(f"Failed to compute MAP for {SIGNAL_TYPE}: {e}")
             ok = False
     
+    # Precision and recall of the images HMA returned at each threshold: the setting a deployment chooses
+    match_csv = results_dir / f"match_precision_recall_{SIGNAL_TYPE}_results.csv"
+    match_plot = results_dir / f"match_precision_recall_{SIGNAL_TYPE}_curve.png"
+    try:
+        _log_info(f"Computing Match precision-recall from threshold results for {SIGNAL_TYPE}...")
+        print(f"  Match PR (threshold) for {SIGNAL_TYPE}...", end=" ", flush=True)
+        if not threshold_csv.exists():
+            raise ValueError(f"Threshold results not found: {threshold_csv}")
+        if mapping_error:
+            raise mapping_error
+        rows = compute_match_precision_recall(
+            str(threshold_csv),
+            str(labels_file),
+            content_id_to_image,
+            suite_thresholds(SIGNAL_TYPE),
+            str(match_csv),
+            str(match_plot),
+            SIGNAL_TYPE,
+            str(anon_map_path) if anon_map_path.exists() else None,
+        )
+        print("✓")
+        print(f"    → {match_csv.name}")
+        print(f"    → {match_plot.name}")
+        for row in rows:
+            print(f"    {match_line(row)}")
+    except Exception as e:
+        print(f"✗ {e}")
+        _log_error(f"Failed to compute Match precision-recall for {SIGNAL_TYPE}: {e}")
+        ok = False
+
     # Compute classification Precision-Recall from pairwise - measures distance quality
     pr_csv = results_dir / f"precision_recall_{SIGNAL_TYPE}_results.csv"
     pr_plot = results_dir / f"precision_recall_{SIGNAL_TYPE}_curve.png"

@@ -70,9 +70,12 @@ class TestClassifyPairs:
         pairs = [("a1", "a2", 0.1), ("a1", "b1", 0.8)]
         assert classify_pairs_by_series(SERIES, pairs) == [(0.1, True), (0.8, False)]
 
-    def test_skips_items_outside_every_series_and_normalises_paths(self):
-        pairs = [("./a1", "a2", 0.1), ("a1", "unlabelled", 0.4)]
-        assert classify_pairs_by_series(SERIES, pairs) == [(0.1, True)]
+    def test_an_item_outside_every_series_is_a_wrong_match_and_paths_are_normalised(self):
+        pairs = [("./a1", "a2", 0.1), ("a1", "unlabelled", 0.4), ("unlabelled", "b1", 0.5)]
+        assert classify_pairs_by_series(SERIES, pairs) == [(0.1, True), (0.4, False), (0.5, False)]
+
+    def test_skips_a_pair_with_both_items_outside_every_series(self):
+        assert classify_pairs_by_series(SERIES, [("unlabelled", "other", 0.2)]) == []
 
     def test_items_can_be_taken_exactly_as_they_are(self):
         series = {"s": {"./a/1.mp4", "./a/2.mp4"}}

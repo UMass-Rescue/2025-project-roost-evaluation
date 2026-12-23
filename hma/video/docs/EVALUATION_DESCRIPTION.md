@@ -60,8 +60,9 @@ compare endpoint. The metrics are mAP and precision/recall.
   the series. A video of the same series that is not returned counts as missed.
 - **Match.** Looks at all the videos a query matches, before the list is cut to k. Precision is the share of
   them that are of the query's series, recall is the share of the videos of the query's series that are among
-  them, and F1 is high only when both are. A folder with a single video is not a series, and its pairs are not
-  counted here or in Pairwise. The three numbers are reported at every frame distance from `VIDEO_DISTANCE_STEP` to `VIDEO_DISTANCE_MAX` (0.05, 0.10,
+  them, and F1 is high only when both are. A video alone in its folder, or directly in `VIDEO_INPUT_DIR`, belongs
+  to no series: a match between it and a video of a series counts as wrong here and in the Pairwise
+  precision/recall, and a pair of two such videos is not counted. The three numbers are reported at every frame distance from `VIDEO_DISTANCE_STEP` to `VIDEO_DISTANCE_MAX` (0.05, 0.10,
   ... 0.30) and at `VIDEO_FRAME_DISTANCE`. HMA is asked once per frame, at the largest distance, and a smaller
   distance uses the same result with the farther matches dropped.
 - **Pairwise.** A distance between two videos from their frame embeddings alone: the mean, over

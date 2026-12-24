@@ -35,6 +35,10 @@ database, or refuses to clear it because `POSTGRES_HOST` is not a local host
 or add a frame, or look up a video; and when HMA's lookups do not find the frames within 180
 seconds.
 
+Evaluate videos from a source that is not trusted, such as videos uploaded by the users of a
+platform, only on a machine or user account that holds no data or credentials beyond those that
+the evaluation needs ([Limitations](docs/EVALUATION_DESCRIPTION.md#limitations)).
+
 ```bash
 make video-smoke-test         # the smoke test, on generated clips: see "Smoke test" below
 make fetch-video-dataset      # once: the series dataset at a pinned commit

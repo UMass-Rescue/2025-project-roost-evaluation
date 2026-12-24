@@ -162,6 +162,19 @@ class TestEvaluate:
         assert max(int(r["tp"]) + int(r["fn"]) for r in pairwise) == 15
         assert len(read_csv_rows(output / "pairwise_clip_float_compare.csv")) == 12 * 11 // 2  # pairwise covers the 12 clips with frames
 
+    def test_a_match_to_a_video_outside_every_series_is_wrong(self, tmp_path, output):
+        """A video alone in its folder belongs to no series; it shows the scenes of series_0's clip a."""
+        def loner(root):
+            (root / "loner").mkdir()
+            scenes_video(root / "loner" / "clip.avi", [(11, 10), (12, 10)])
+
+        run(make_series(tmp_path / "with_loner", extra=loner), replace(CONFIG_SMALL, frame_distance=0.001))
+        row = read_csv_rows(output / "match_precision_recall_clip_float_results.csv")[0]
+        # clips a and b of series_0 share a scene with it: two wrong matches in each direction
+        assert (int(row["tp"]), int(row["fp"])) == (16, 4)
+        last = read_csv_rows(output / "precision_recall_clip_float_results.csv")[-1]
+        assert int(last["tp"]) + int(last["fp"]) == 13 * 12 // 2  # every pair of the 13 videos is counted
+
 
 class TestEvaluationConfig:
     def test_defaults(self):

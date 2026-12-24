@@ -55,10 +55,7 @@ from one of two places, or runs without series:
 
 - **Series subfolders:** when `LABELS_PATH` is not set, each subfolder directly inside the image
   folder that holds at least two images, at any depth below it, is one series, named after the
-  subfolder. Images outside such a
-  subfolder are uploaded and queried but belong to no series: mAP counts them as wrong matches, and
-  the precision-recall file and the distance distribution leave out every pair that contains one.
-  The run writes the series it found to `series_labels.json` in its results folder.
+  subfolder. The run writes the series it found to `series_labels.json` in its results folder.
 - **A labels file:** `LABELS_PATH` names a [labels file](#labels-file), for example for a folder
   without subfolders.
 - **No series:** when `LABELS_PATH` is not set and no subfolder holds at least two images, the run
@@ -71,6 +68,13 @@ from one of two places, or runs without series:
   `clip_float`; `THRESHOLD_STEP=0.05` gives a finer sweep. With `DEANONYMIZE_IMAGE_PATHS=1` the result
   files name the images, and `content_id_to_image_<signal_type>.json` names the images behind the matched
   content IDs.
+
+An image outside every series subfolder, or one that the labels file does not name, belongs to no
+series but is uploaded and queried like the others. The mAP and the precision-recall file count a
+match between it and an image of a series as a wrong match, and the distance distribution shows
+their distance among the distances between images of different series, so a sample of unrelated
+images placed next to the series measures false matches. A pair of two such images is left out of
+the precision-recall file and the distance distribution, because no label relates them.
 
 For a folder `my_images/` in the repository root:
 

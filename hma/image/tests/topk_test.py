@@ -4,13 +4,21 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm import tqdm
 from hma.image.tests.test_utils import get_image_files, hash_images_batch
 from hma.results_utils import write_results
+from hma.image.series_labels_utils import image_dir
 from hma.image.evaluate import Evaluator, _log_info, _log_debug, _log_warning, resolve_labels_path
 from hma.metrics.common import load_labels
 
 
+# The depth of a run without series, which has no largest series to size it by
+NO_SERIES_MAX_K = 10
+
+
 def default_max_k() -> int:
     """Enough matches for every other image of the largest series, plus the query's own match."""
-    return max(len(images) for images in load_labels(str(resolve_labels_path())).values()) + 1
+    labels_file = resolve_labels_path()
+    if labels_file is None:
+        return NO_SERIES_MAX_K
+    return max(len(images) for images in load_labels(str(labels_file)).values()) + 1
 
 def main():
     # Read signal_type from env (fresh each call)
@@ -84,7 +92,7 @@ def main():
             except Exception as e:
                 _log_warning(f"Top-k test failed: {e}")
 
-    output_path = write_results(results, OUTPUT_FILE)
+    output_path = write_results(results, OUTPUT_FILE, root=image_dir())
     print(f"[INFO] Top-k match test complete. Results saved to {output_path}")
     _log_info(f"Top-k match test complete. Results saved to {output_path}")
 

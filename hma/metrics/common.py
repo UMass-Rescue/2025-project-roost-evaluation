@@ -5,33 +5,10 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Set, Tuple, Optional
 
 
-def normalize_label_path(path_str: str) -> str:
-    """Normalize label paths by removing leading ./ and /."""
+def normalize_path(path_str: str) -> str:
+    """An image path relative to the image folder, as labels and results name it, without a leading ./"""
     p = path_str.replace("\\", "/")
-    if p.startswith("./"):
-        p = p[2:]
-    if p.startswith("/"):
-        p = p[1:]
-    return p
-
-
-def normalize_pairwise_path(path_str: str) -> str:
-    """Normalize pairwise result paths, stripping container mount prefixes and absolute paths."""
-    p = path_str.replace("\\", "/")
-    if p.startswith("/build/"):
-        p = p[len("/build/"):]
-    elif p.startswith("build/"):
-        p = p[len("build/"):]
-    if p.startswith("./"):
-        p = p[2:]
-    if p.startswith("/"):
-        p = p[1:]
-    # Native runs use absolute paths (e.g. /home/user/project/resources/images/...)
-    # Extract resources/... suffix so labels and pairwise use the same canonical form
-    if "resources/" in p:
-        idx = p.index("resources/")
-        p = p[idx:]
-    return p
+    return p[2:] if p.startswith("./") else p
 
 
 def extract_distance(value) -> float:
@@ -67,7 +44,7 @@ def load_labels(labels_path: str) -> Dict[str, Set[str]]:
                     f"Labels for series '{series}' must be strings; "
                     f"found {type(path).__name__} at index {idx}."
                 )
-            normalized.add(normalize_label_path(path))
+            normalized.add(normalize_path(path))
         series_to_images[series] = normalized
     return series_to_images
 
@@ -213,8 +190,8 @@ def collect_pairwise_paths(
         img2 = item["image2"]
         src1 = id_to_path.get(img1, img1) if id_to_path else img1
         src2 = id_to_path.get(img2, img2) if id_to_path else img2
-        found.add(normalize_pairwise_path(src1))
-        found.add(normalize_pairwise_path(src2))
+        found.add(normalize_path(src1))
+        found.add(normalize_path(src2))
     return found
 
 
@@ -224,24 +201,21 @@ def validate_inputs(
     id_to_path: Optional[Dict[str, str]] = None,
 ) -> None:
     """
-    Ensure all labeled images are present in the pairwise results (as either image1 or image2),
-    accounting for '/build/' prefix on container paths.
+    Ensure all labeled images are present in the pairwise results (as either image1 or image2).
     """
-    pairwise_paths = collect_pairwise_paths(pairwise_entries, id_to_path)
-
-    missing: List[str] = []
-    for series, images in series_to_images.items():
-        for p in images:
-            if p not in pairwise_paths:
-                missing.append(p)
+    missing = missing_images(series_to_images, collect_pairwise_paths(pairwise_entries, id_to_path))
     if missing:
         missing_preview = "\n  ".join(missing[:20])
         more = "" if len(missing) <= 20 else f"\n  ... and {len(missing) - 20} more"
         raise ValueError(
-            "Validation failed: the following labeled images are not present in pairwise results "
-            "(after normalizing container '/build/' prefixes):\n  "
+            "Validation failed: the following labeled images are not present in pairwise results:\n  "
             f"{missing_preview}{more}"
         )
+
+
+def missing_images(series_to_images: Dict[str, Set[str]], present: Set[str]) -> List[str]:
+    """The labeled images that are not in present, sorted."""
+    return sorted(p for images in series_to_images.values() for p in images if p not in present)
 
 
 def build_image_to_series_map(series_to_images: Dict[str, Set[str]]) -> Dict[str, str]:
@@ -256,11 +230,8 @@ def build_image_to_series_map(series_to_images: Dict[str, Set[str]]) -> Dict[str
     return image_to_series
 
 
-def validate_series_metadata_exists(labels_path: str = None) -> None:
-    """Validate series metadata file exists and has valid data."""
-    if labels_path is None:
-        labels_path = "hma/image/resources/labels/images_series_labels.json"
-    
+def validate_series_metadata_exists(labels_path: str) -> Dict[str, Set[str]]:
+    """Validate that the series metadata file exists and has valid data, and return its series."""
     if not Path(labels_path).exists():
         raise ValueError(f"Series metadata not found: {labels_path}")
     
@@ -274,6 +245,7 @@ def validate_series_metadata_exists(labels_path: str = None) -> None:
         raise ValueError(f"Series must have ≥2 images: {', '.join(invalid)}")
     
     print(f"✓ Series metadata validated: {len(series_to_images)} series found")
+    return series_to_images
 
 
 def load_and_validate_data(
@@ -321,7 +293,7 @@ def classify_pairwise_by_series(
 def classify_pairs_by_series(
     series_to_items: Dict[str, Set[str]],
     pairs: Iterable[Tuple[str, str, float]],
-    normalize: Callable[[str], str] = normalize_pairwise_path,
+    normalize: Callable[[str], str] = normalize_path,
 ) -> List[Tuple[float, bool]]:
     """
     Classify (item1, item2, distance) pairs as same-series (True) or different-series (False).

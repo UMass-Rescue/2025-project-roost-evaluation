@@ -6,6 +6,7 @@ import numpy as np
 from pathlib import Path
 from datetime import datetime
 from hma.path_id_store import PathIdStore
+from hma.series_labels_utils import relative_name
 
 ANON_ENV_FLAG = "DEANONYMIZE_IMAGE_PATHS"
 
@@ -121,15 +122,19 @@ def write_csv_rows(path, rows) -> None:
         writer.writerows(rows)
 
 
-def write_results(results, filename, item_key="image"):
+def write_results(results, filename, item_key="image", root=None):
     """Write results (list of dicts) to a CSV file in the timestamped results directory.
 
     item_key names the result key (and CSV column) holding the queried file path:
     "image" for the image evaluation, "video" for the video evaluation. Pairwise
-    results use "<item_key>1" and "<item_key>2".
+    results use "<item_key>1" and "<item_key>2". With a root, the paths are written relative to it.
     """
     results_dir = get_results_dir()
     output_path = results_dir / filename.replace('.json', '.csv')
+    if root is not None:
+        keys = _item_keys(item_key)
+        names = {path: relative_name(path, root) for path in _collect_item_paths(results, item_key)}
+        results = [{k: names.get(v, v) if k in keys else v for k, v in item.items()} for item in results]
     results_to_write = results
 
     if _should_anonymize():

@@ -127,7 +127,7 @@ evaluation at a labeled sample of that content:
 
 | Evaluation | Input settings | Result file to read | Threshold it informs |
 | --- | --- | --- | --- |
-| Image | `IMAGE_INPUT_DIR`: a folder of images. `LABELS_PATH`: a JSON file that groups the images into series ([format and path rules](hma/README.md#run-on-other-images)). | `precision_recall_clip_float_results.csv` and `distance_distribution_clip_float.png` | The cosine distance at or below which two images match (`clip_float`; the CLIP extension's default is 0.10) |
+| Image | `IMAGE_INPUT_DIR`: a folder of images with one subfolder per series, or a folder of images together with `LABELS_PATH`, a JSON file that groups them into series ([details](hma/README.md#run-on-other-images)). A run on a folder without series writes the matches and distances but no metrics. | `precision_recall_clip_float_results.csv` and `distance_distribution_clip_float.png`; without series, the distances in `pairwise_clip_float_compare.csv` and the matches in `threshold_test_clip_float_results.csv` | The cosine distance at or below which two images match (`clip_float`; the CLIP extension's default is 0.10) |
 | Video | `VIDEO_INPUT_DIR`: a folder with one subfolder per series; a subfolder with fewer than two videos is not counted as a series. | `match_precision_recall_clip_float_results.csv` | The cosine distance at or below which a frame of one video matches a frame of another (reported from 0.05 to 0.30 in steps of 0.05 by default) |
 | Sentinel | `SENTINEL_DATASET_DIR`: a dataset with a `labeled_conversations.csv` manifest ([format](sentinel/README.md#the-dataset)). | `precision_recall_results.csv` | The `rare_class_affinity_score` at or above which a conversation is flagged |
 
@@ -143,10 +143,11 @@ For Sentinel, comparing runs with different `SENTINEL_SCORE_TOP_K` values also i
 scoring parameter ([sentinel/README.md](sentinel/README.md)).
 
 The CSV result files replace file paths with anonymous identifiers by default
-(`DEANONYMIZE_IMAGE_PATHS=1` turns this off). The following files contain the real paths and are not
-to be shared: the mapping file `results/file_to_id_map/anon_id_map.json`, the
-`content_id_to_*.json` files in each results folder, and the image evaluation's logs in
-`results/test_run_logs/`. The `results/` folder is excluded from Git.
+(`DEANONYMIZE_IMAGE_PATHS=1` turns this off). The following files contain the file paths (for
+images, relative to the image folder) and are not to be shared: the mapping file
+`results/file_to_id_map/anon_id_map.json`, the `content_id_to_*.json` and `series_labels.json`
+files in each results folder, the CSV result files of a run with `DEANONYMIZE_IMAGE_PATHS=1`, and the image evaluation's logs in `results/test_run_logs/`. The `results/` folder is
+excluded from Git.
 
 ## Architecture
 

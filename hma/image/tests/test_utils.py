@@ -1,14 +1,8 @@
-import os
-from pathlib import Path
-from hma.image.series_labels_utils import get_image_files as _get_image_files
+from hma.image.series_labels_utils import get_image_files as _get_image_files, image_dir as _image_dir
 
-def get_image_files(image_dir=None):
-    """Return sorted list of image file paths from the given directory (default: hma/image/resources/images or $IMAGE_INPUT_DIR)."""
-    if image_dir is None:
-        image_dir = Path(os.environ.get("IMAGE_INPUT_DIR", "./hma/image/resources/images"))
-    else:
-        image_dir = Path(image_dir)
-    return _get_image_files(image_dir)
+def get_image_files():
+    """Return sorted list of the image file paths in $IMAGE_INPUT_DIR or the bundled images."""
+    return _get_image_files(_image_dir())
 
 def hash_image(evaluator, image_path):
     """Return the hash dict for a given image file using the Evaluator."""

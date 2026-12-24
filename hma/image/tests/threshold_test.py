@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm import tqdm
 from hma.image.tests.test_utils import get_image_files, hash_images_batch
 from hma.results_utils import write_results
+from hma.image.series_labels_utils import image_dir
 from hma.image.evaluate import Evaluator, _log_info, _log_debug, _log_warning
 
 def main():
@@ -89,7 +90,7 @@ def main():
             except Exception as e:
                 _log_warning(f"Threshold test failed: {e}")
 
-    output_path = write_results(results, OUTPUT_FILE)
+    output_path = write_results(results, OUTPUT_FILE, root=image_dir())
     print(f"[INFO] Threshold match test complete. Results saved to {output_path}")
     _log_info(f"Threshold match test complete. Results saved to {output_path}")
 

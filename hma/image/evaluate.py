@@ -5,16 +5,14 @@ from requests import RequestException
 import json
 import time
 from pathlib import Path
-from hma.image.series_labels_utils import get_image_files, ensure_labels_file
+from hma.image.series_labels_utils import get_image_files, image_dir, labels_path
+from hma.metrics.common import missing_images, validate_series_metadata_exists
+from hma.series_labels_utils import relative_name
 from hma.logging_utils import get_logger  # noqa: F401 (re-exported to the tests)
 from hma.logging_utils import setup_logging, get_log_file, _log_debug, _log_info, _log_warning, _log_error
 from hma.hma_client import HMAClient, match_url, wait_until_found
-from hma.results_utils import load_content_id_mapping, save_content_id_mapping
+from hma.results_utils import get_results_dir, load_content_id_mapping, save_content_id_mapping
 from datetime import datetime
-
-image_input_dir = Path("./hma/image/resources/images")
-
-LABELS_PATH_ENV = "LABELS_PATH"
 
 # Signal type to use - defaults to clip_float
 # Can be overridden via SIGNAL_TYPE env var
@@ -52,22 +50,45 @@ class Evaluator(HMAClient):
             _log_debug(json.dumps(match_resp, indent=2))
 
 
+# The test suites that a full run imports and runs
+SUITES_DIR = os.path.join(os.path.dirname(__file__), "tests")
+
+NO_SERIES_MESSAGE = (
+    "No series found: no subfolder of the image folder holds at least two images and LABELS_PATH is not set. "
+    "The run writes the matches and distances; mAP, precision-recall and the distance distribution need series."
+)
+
+
+def report_failure(message: str) -> None:
+    """Print a failure line that begins with ✗ and log it."""
+    print(f"✗ {message}")
+    _log_error(message)
+
+
+def stop_run(message: str) -> None:
+    """Report a failure, then exit with status 1."""
+    report_failure(message)
+    sys.exit(1)
+
+
 def upload_and_wait(evaluator: Evaluator, bank_name: str) -> list:
     """Upload the images to bank_name, save their content IDs and wait until HMA's lookups find them.
 
     Exits with status 1 when there are no images, no upload returns a content ID or the images do not become
     searchable within INDEX_WAIT_TIMEOUT seconds.
     """
-    image_dir = Path(os.environ.get("IMAGE_INPUT_DIR", str(image_input_dir)))
-    files_to_send = get_image_files(image_dir)
+    root = image_dir()
+    files_to_send = get_image_files(root)
     try:
         if not files_to_send:
-            raise RuntimeError(f"No images found in {image_dir}.")
+            raise RuntimeError(f"No images found in {root}.")
         print(f"Uploading {len(files_to_send)} images to bank...")
         content_id_to_image = evaluator.upload_files_to_bank(files_to_send, bank_name)
         if not content_id_to_image:
             raise RuntimeError("No upload returned a content ID, so the matches cannot be mapped back to images.")
-        content_id_map_file = save_content_id_mapping(content_id_to_image, SIGNAL_TYPE)
+        content_id_map_file = save_content_id_mapping(
+            {cid: relative_name(path, root) for cid, path in content_id_to_image.items()}, SIGNAL_TYPE
+        )
         _log_info(f"Saved content_id mapping to {content_id_map_file} ({len(content_id_to_image)} entries)")
         content_id, path = next(reversed(content_id_to_image.items()))
         (hashed,) = evaluator.hash_local_content_batch([path], signal_type=SIGNAL_TYPE)
@@ -77,36 +98,37 @@ def upload_and_wait(evaluator: Evaluator, bank_name: str) -> list:
         timeout = float(os.getenv("INDEX_WAIT_TIMEOUT") or 180)
         wait_until_found(evaluator, hashed[SIGNAL_TYPE], content_id, SIGNAL_TYPE, timeout)
     except (RuntimeError, TimeoutError) as e:
-        print(f"✗ {e}")
-        _log_error(str(e))
-        sys.exit(1)
+        stop_run(str(e))
     _log_info("HMA's lookups find the uploaded images.")
     return files_to_send
 
 
-def resolve_labels_path() -> Path:
-    """The labels file of this run: LABELS_PATH if it exists, otherwise the bundled labels."""
-    labels_path = Path(os.getenv(LABELS_PATH_ENV, "hma/image/resources/labels/images_series_labels.json"))
-    image_dir = Path(os.environ.get("IMAGE_INPUT_DIR", str(image_input_dir)))
-    return ensure_labels_file(labels_path, image_dir)
+def resolve_labels_path() -> Path | None:
+    """The labels file of this run, or None without series (see labels_path in hma/image/series_labels_utils.py)."""
+    return labels_path(image_dir(), get_results_dir())
 
 
-def calculate_metrics(results_dir):
-    """Calculate MAP (from retrieval), classification PR (from pairwise), and distance plots."""
+def check_labels(labels_file: Path, root: Path) -> None:
+    """Raise ValueError unless the labels file is valid and every labeled image is in the image folder root."""
+    series = validate_series_metadata_exists(str(labels_file))
+    missing = missing_images(series, {relative_name(path, root) for path in get_image_files(root)})
+    if missing:
+        more = f" and {len(missing) - 5} more" if len(missing) > 5 else ""
+        raise ValueError(
+            f"{labels_file} names images that are not in {root} "
+            f"(paths relative to that folder): {', '.join(missing[:5])}{more}"
+        )
+
+
+def calculate_metrics(results_dir, labels_file: Path) -> bool:
+    """Calculate MAP (from retrieval), classification PR (from pairwise) and distance plots; return whether all were written."""
     # Import here to avoid circular dependency
     from hma.metrics.map import compute_map_from_retrieval_csv
     from hma.metrics.precision_recall import compute_precision_recall_from_pairwise
     from hma.metrics.distance_distribution import compute_distance_distribution
-    from hma.metrics.common import validate_series_metadata_exists
-    
-    labels_path = resolve_labels_path()
-    
-    try:
-        validate_series_metadata_exists(str(labels_path))
-    except ValueError as e:
-        print(f"✗ Cannot calculate metrics: {e}")
-        return
-    
+
+    ok = True
+
     # Get anon_id_map path using same logic as PathIdStore.from_env()
     anon_map_override = os.getenv("ANON_ID_MAP_FILEPATH")
     if anon_map_override and anon_map_override.strip():
@@ -119,8 +141,8 @@ def calculate_metrics(results_dir):
     pairwise_file = results_dir / f"pairwise_{SIGNAL_TYPE}_compare.csv"
     
     if not pairwise_file.exists():
-        _log_warning(f"Pairwise results not found: {pairwise_file}")
-        return
+        report_failure(f"Pairwise results not found: {pairwise_file}")
+        ok = False
     
     map_output_csv = results_dir / f"map_by_series_{SIGNAL_TYPE}_results.csv"
     topk_csv = results_dir / f"topk_test_{SIGNAL_TYPE}_results.csv"
@@ -131,7 +153,8 @@ def calculate_metrics(results_dir):
     result_type = "topk" if topk_csv.exists() else ("threshold" if threshold_csv.exists() else None)
     
     if not retrieval_csv:
-        _log_warning(f"No retrieval results found (topk or threshold) for {SIGNAL_TYPE}")
+        report_failure(f"No retrieval results found (topk or threshold) for {SIGNAL_TYPE}")
+        ok = False
     else:
         try:
             _log_info(f"Computing MAP@k from {result_type} retrieval results for {SIGNAL_TYPE}...")
@@ -140,7 +163,7 @@ def calculate_metrics(results_dir):
             content_id_to_image = load_content_id_mapping(results_dir, SIGNAL_TYPE)
             compute_map_from_retrieval_csv(
                 str(retrieval_csv),
-                str(labels_path),
+                str(labels_file),
                 str(map_output_csv),
                 result_type=result_type,
                 anon_map_path=str(anon_map_path) if anon_map_path.exists() else None,
@@ -152,6 +175,7 @@ def calculate_metrics(results_dir):
         except Exception as e:
             print(f"✗ {e}")
             _log_error(f"Failed to compute MAP for {SIGNAL_TYPE}: {e}")
+            ok = False
     
     # Compute classification Precision-Recall from pairwise - measures distance quality
     pr_csv = results_dir / f"precision_recall_{SIGNAL_TYPE}_results.csv"
@@ -160,7 +184,7 @@ def calculate_metrics(results_dir):
         _log_info(f"Computing classification Precision-Recall from pairwise for {SIGNAL_TYPE}...")
         print(f"  Classification PR (pairwise) for {SIGNAL_TYPE}...", end=" ", flush=True)
         compute_precision_recall_from_pairwise(
-            str(labels_path),
+            str(labels_file),
             str(pairwise_file),
             str(pr_csv),
             str(pr_plot),
@@ -175,6 +199,7 @@ def calculate_metrics(results_dir):
     except Exception as e:
         print(f"✗ {e}")
         _log_error(f"Failed to compute classification PR for {SIGNAL_TYPE}: {e}")
+        ok = False
     
     # Generate distance distribution histograms
     dist_output_plot = results_dir / f"distance_distribution_{SIGNAL_TYPE}.png"
@@ -182,7 +207,7 @@ def calculate_metrics(results_dir):
         _log_info(f"Generating distance distribution plot for {SIGNAL_TYPE}...")
         print(f"  Distance distribution for {SIGNAL_TYPE}...", end=" ", flush=True)
         compute_distance_distribution(
-            str(labels_path),
+            str(labels_file),
             str(pairwise_file),
             str(dist_output_plot),
             SIGNAL_TYPE,
@@ -194,6 +219,9 @@ def calculate_metrics(results_dir):
     except Exception as e:
         print(f"✗ {e}")
         _log_error(f"Failed to generate distance distribution for {SIGNAL_TYPE}: {e}")
+        ok = False
+    return ok
+
 
 def run_all_tests():
     start_time = time.time()
@@ -201,18 +229,25 @@ def run_all_tests():
     _log_info("[STARTUP] Creating fresh database for test run...")
     print("Running tests...")
     
-    # Import here to avoid circular dependency
-    from hma.metrics.common import validate_series_metadata_exists
-    try:
-        validate_series_metadata_exists()
-    except ValueError as e:
-        print(f"✗ {e}")
-        raise
-    
     # Generate timestamp for this test run and pass to subprocesses
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     os.environ["TEST_RUN_TIMESTAMP"] = timestamp
     _log_info(f"Test run timestamp: {timestamp}")
+
+    # Check the labels before anything is uploaded; the suites read them through LABELS_PATH
+    try:
+        if not image_dir().is_dir():
+            raise ValueError(f"The image folder {image_dir()} does not exist.")
+        labels_file = resolve_labels_path()
+        if labels_file:
+            check_labels(labels_file, image_dir())
+            os.environ["LABELS_PATH"] = str(labels_file)
+            _log_info(f"Labels file: {labels_file}")
+        else:
+            print(NO_SERIES_MESSAGE)
+            _log_info(NO_SERIES_MESSAGE)
+    except ValueError as e:
+        stop_run(f"Cannot use the labels: {e}")
     
     evaluator = Evaluator()
     evaluator.cleanup_test_environment()
@@ -221,12 +256,10 @@ def run_all_tests():
     BANK_NAME = os.getenv("BANK_NAME", "TEST_BANK_DATA")
     _log_info("Setting up bank and uploading images for test run...")
     if not evaluator.setup_bank(BANK_NAME):
-        _log_error("Failed to setup bank. Exiting.")
-        return
+        stop_run(f"Could not set up bank {BANK_NAME} in HMA.")
     upload_and_wait(evaluator, BANK_NAME)
     
-    test_dir = os.path.join(os.path.dirname(__file__), "tests")
-    test_files = [f for f in os.listdir(test_dir) if f.endswith("_test.py")]
+    test_files = [f for f in os.listdir(SUITES_DIR) if f.endswith("_test.py")]
     _log_info(f"Found {len(test_files)} test files: {test_files}")
     print(f"Found {len(test_files)} test files")
     # Flush to ensure output is visible
@@ -266,12 +299,14 @@ def run_all_tests():
     
     print(f"✓ All tests completed. Logs: {get_log_file()}")
     
-    # Calculate MAP metrics
-    print("\nCalculating MAP metrics...")
-    _log_info("Calculating MAP metrics...")
-    output_root = Path(os.getenv("OUTPUT_DIR", "./results"))
-    results_dir = output_root / "evaluation_results" / timestamp
-    calculate_metrics(results_dir)
+    # Calculate MAP metrics; a run without series has nothing to score
+    if labels_file:
+        print("\nCalculating MAP metrics...")
+        _log_info("Calculating MAP metrics...")
+        metrics_written = calculate_metrics(get_results_dir(), labels_file)
+    else:
+        print(f"\nNo metrics calculated, because the run has no series. Matches and distances: {get_results_dir()}")
+        metrics_written = True
     
     # Print elapsed time
     elapsed_time = time.time() - start_time
@@ -279,6 +314,8 @@ def run_all_tests():
     elapsed_seconds = int(elapsed_time % 60)
     print(f"\n⏱  Total time elapsed: {elapsed_minutes}m {elapsed_seconds}s")
     _log_info(f"Total time elapsed: {elapsed_minutes}m {elapsed_seconds}s ({elapsed_time:.2f}s)")
+    if not metrics_written:
+        stop_run("Not every metric file was written; see the lines above.")
 
 def main():
     eval_mode = os.environ.get("EVAL_MODE", "smoke")
@@ -293,7 +330,7 @@ def main():
         
         BANK_NAME = os.getenv("BANK_NAME", "TEST_BANK_DATA")
         if not evaluator.setup_bank(BANK_NAME):
-            return
+            stop_run(f"Could not set up bank {BANK_NAME} in HMA.")
         files_to_send = upload_and_wait(evaluator, BANK_NAME)
         _log_info(f"Testing signal_type={SIGNAL_TYPE}")
         evaluator.match_uploaded_files(files_to_send, SIGNAL_TYPE)

@@ -1,292 +1,202 @@
-# HMA Evaluation
+# HMA evaluation
 
-This evaluates content matching capabilities, for images and for video, using HMA
-(Hasher-Matcher-Actioner) from Facebook's ThreatExchange repository, built from a locked commit via
-`docker-compose.yaml` at the repo root.
+This folder evaluates content matching with HMA (Hasher-Matcher-Actioner) from Meta's
+[ThreatExchange](https://github.com/facebook/ThreatExchange) repository, for images and for video.
+HMA is built from a pinned commit by the root [docker-compose.yaml](../docker-compose.yaml). This
+document covers the image evaluation and the code that both evaluations share; the video evaluation
+is described in [video/README.md](video/README.md).
 
-Make sure you've completed the root [README.md](../README.md)'s "Quick Start"
-(network + `docker compose up --build -d`) before following this doc.
-
-- (Optional) NVIDIA GPU with nvidia-container-toolkit for GPU acceleration –
-  default is CPU; see [GPU_SETUP.md](GPU_SETUP.md) to enable.
+The services must be running before any evaluation starts: complete "Start the services" in the
+root [README.md](../README.md#start-the-services). The default is CPU; [GPU_SETUP.md](GPU_SETUP.md)
+describes how to enable an NVIDIA GPU.
 
 ## Code layout
 
-- `hma/` (this folder): code shared by the HMA evaluations (the HMA client in
-  `hma_client.py`, logging, result writers, `metrics/`), the HMA build
-  (`Dockerfile.hma`, `omm_config.py`, `resources/patches/`) and `unit_tests/`.
-- `hma/image/`: the image evaluation (`evaluate.py`, `tests/`, `resources/`).
-  Commands are in [image/docs/TEST_COMMANDS.md](image/docs/TEST_COMMANDS.md).
-- `hma/video/`: the video evaluation, which hashes representative frames of
-  each video and stores them in HMA. Setup and commands are in
-  [video/README.md](video/README.md) (with [what it measures](video/docs/EVALUATION_DESCRIPTION.md) and
-  [how frames are chosen](video/docs/FRAME_SELECTION.md)); `make video-smoke-test` tries it without a dataset.
+- `hma/` (this folder): code shared by the HMA evaluations (the HMA client in `hma_client.py`,
+  logging, result writers and `metrics/`), the HMA build (`Dockerfile.hma`, `omm_config.py`,
+  `resources/patches/`) and `unit_tests/`.
+- `hma/image/`: the image evaluation (`evaluate.py`, `tests/`, `resources/`). The command reference
+  is [image/docs/TEST_COMMANDS.md](image/docs/TEST_COMMANDS.md), and the test suites are described
+  in [image/docs/EVALUATION_DESCRIPTION.md](image/docs/EVALUATION_DESCRIPTION.md).
+- `hma/video/`: the video evaluation, which hashes representative frames of each video and stores
+  them in HMA. Its setup and commands are in [video/README.md](video/README.md), with
+  [what it measures](video/docs/EVALUATION_DESCRIPTION.md) and
+  [how frames are chosen](video/docs/FRAME_SELECTION.md).
 
-## Run Tests
+## Run the image evaluation
 
-**Smoke test (uses clip_float by default):**
+Each run deletes all data in HMA's database, creates a bank, uploads every image from the input
+folder (by default `hma/image/resources/images/`) and then queries HMA with each image, using the
+`clip_float` signal ([Signal types](#signal-types)).
+
 ```bash
-docker compose run --rm -e BANK_NAME=SMOKE_TEST evaluation
-```
-The smoke test cleans the database, creates a bank, uploads all images from `hma/image/resources/images/`, and tests matching.
-
-**All tests (uses clip_float by default):**
-```bash
-docker compose run --rm -e EVAL_MODE=test evaluation
-```
-Tests clean the database, create a bank, upload all images from `hma/image/resources/images/`, and then run all test suites (pairwise, topk, threshold).
-
-**Test with a different signal type:**
-```bash
-docker compose run --rm -e EVAL_MODE=test -e SIGNAL_TYPE=clip evaluation
+docker compose run --rm -e BANK_NAME=SMOKE_TEST evaluation   # smoke test: matches each image once
+docker compose run --rm -e EVAL_MODE=test evaluation         # full evaluation: all suites, then the metrics
 ```
 
-**With custom parameters:**
+The smoke test ends with `✓ Smoke test completed.`. The full evaluation prints
+`✓ All tests completed.` and then one line for each metric file it writes. The same runs on the host
+are `make smoke-test` and `make run-evaluation`. Further variants (top-k size, threshold sweep,
+individual suites, recomputing the metrics) are listed in
+[image/docs/TEST_COMMANDS.md](image/docs/TEST_COMMANDS.md).
+
+### Run on other images
+
+Set `IMAGE_INPUT_DIR` to a folder of images and `LABELS_PATH` to a [labels file](#labels-file) that
+groups them into series. Set `LABELS_PATH` whenever `IMAGE_INPUT_DIR` is set: without it, the
+evaluation reads the labels file of the bundled test images. For a folder `my_images/` in the
+repository root, with its labels file in the same folder:
+
 ```bash
-docker compose run --rm \
-  -e EVAL_MODE=test \
-  -e MAX_K=10 \
-  -e THRESHOLD_MAX=1.0 \
-  -e THRESHOLD_STEP=0.2 \
+docker compose run --rm -e EVAL_MODE=test \
+  -e IMAGE_INPUT_DIR=/build/my_images \
+  -e LABELS_PATH=/build/my_images/labels.json \
   evaluation
 ```
 
-### Local development (without docker run)
-- Ensure services are up (root README's Quick Start). The compose file exposes:
-  - HMA on host port `5005`
-  - PostgreSQL on host port `55432`
-- Then you can run locally via the Makefile:
-```bash
-make smoke-test       # Uses localhost:5005 and localhost:55432
-make run-evaluation   # Runs all tests locally
-```
+When the labels file names paths that the run did not record, the metric lines print
+`✗ Validation failed: the following labeled images are not present in pairwise results`, no metric
+files are written, and the exit status is still 0. Issue
+[#66](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/66) tracks removing
+these restrictions.
 
-## Unit tests
+### Labels file
 
-The unit tests in `hma/unit_tests/` mock the HMA HTTP layer and need no running services:
-
-```bash
-make unit-test   # HMA and Sentinel unit tests in a local venv, the same command CI runs
-make lint        # ruff check, rules in ruff.toml
-```
-
-To run only the HMA tests: `pip install -r hma/requirements-dev.txt`, then
-`PYTHONPATH=. python -m pytest hma/unit_tests/ -v`.
-
-## Performance Metrics & Visualizations
-
-After running tests with `EVAL_MODE=test`, metrics and graphs are **automatically generated** and saved to:
-```
-OUTPUT_DIR/evaluation_results/<timestamp>/
-├── pairwise_<signal_type>_compare.csv
-├── content_id_to_image_<signal_type>.json
-├── map_by_series_<signal_type>_results.csv
-├── precision_recall_<signal_type>_results.csv
-├── precision_recall_<signal_type>_curve.png
-└── distance_distribution_<signal_type>.png
-```
-
-Example: `./results/evaluation_results/20251215_193616/`
-
-You can also compute metrics manually:
-
-**mAP (Mean Average Precision):**
-```bash
-PYTHONPATH=. python hma/metrics/map.py \
-  --labels hma/image/resources/labels/images_series_labels.json \
-  --pairwise results/evaluation_results/<timestamp>/pairwise_clip_compare.csv \
-  --output_csv results/evaluation_results/<timestamp>/map_by_series.csv
-```
-
-**Classification Precision-Recall (threshold sweep):**
-```bash
-PYTHONPATH=. python hma/metrics/precision_recall.py \
-  --labels hma/image/resources/labels/images_series_labels.json \
-  --pairwise results/evaluation_results/<timestamp>/pairwise_clip_compare.csv \
-  --output_csv precision_recall_results.csv \
-  --output_plot precision_recall_curve.png
-```
-
-**Distance Distribution Histograms:**
-```bash
-PYTHONPATH=. python hma/metrics/distance_distribution.py \
-  --labels hma/image/resources/labels/images_series_labels.json \
-  --pairwise results/evaluation_results/<timestamp>/pairwise_clip_compare.csv \
-  --output_plot distance_distribution.png \
-  --signal_type clip
-```
-
-**What gets generated automatically:**
-- **MAP CSV**: Mean Average Precision for each series at different k values
-- **Precision-Recall CSV**: Threshold sweep results with TP/FP/FN counts
-- **Precision-Recall Plot**: Visualization of the precision-recall curve
-- **Distance Distribution Plot**: Side-by-side histograms (same-series vs different-series)
-
-The terminal will show which files were created, e.g.:
-```
-✓ All tests completed.
-Calculating MAP metrics...
-  MAP@k for clip... ✓
-    → map_by_series_clip_results.csv
-  Classification PR for clip... ✓
-    → precision_recall_clip_results.csv
-    → precision_recall_clip_curve.png
-  Distance distribution for clip... ✓
-    → distance_distribution_clip.png
-```
-
-Notes:
-- Paths in pairwise CSV generated inside Docker may start with `/build/`; the scripts normalize these automatically.
-- All metrics support `--anon_map` parameter if using anonymized paths.
-
-## Series Metadata
-
-### What is a Series?
-
-A **series** is a group of related images that should be recognized as similar by the matching system. Examples:
-- Multiple photos of the same person (e.g., "Barbara_Walters")
-- The same scene with transformations (rotations, flips)
-- The same image with different filters applied
-
-Series are defined in `hma/image/resources/labels/images_series_labels.json`:
+A *series* is a group of images that the matching system is expected to recognize as similar, for
+example several photographs of the same person, one scene under rotations and flips, or one image
+under different filters. A labels file maps each series name to its images, and each series must
+contain at least two images. The series are the ground truth of every metric. The evaluation checks
+the file after the test suites have run; when the file is missing or invalid, it prints
+`✗ Cannot calculate metrics` and writes no metric files.
 
 ```json
 {
-  "series_name": [
-    "./resources/images/image1.jpg",
-    "./resources/images/image2.jpg"
-  ]
+  "scene": ["my_images/scene-1.jpg", "my_images/scene-2.jpg"],
+  "person": ["my_images/person-1.jpg", "my_images/person-2.jpg", "my_images/person-3.jpg"]
 }
 ```
 
-### Series Requirements
+Each image must be named by the path the evaluation records for it:
 
-- Each series must contain **at least 2 images**
-- Series metadata is **required** for running metrics
-- The evaluation automatically validates series metadata before running
-- If metadata is missing or invalid, tests will fail with a clear error message
+- **In Docker** (recommended): the path relative to the repository root, as in the example above.
+- **On the host** (`IMAGE_INPUT_DIR=/abs/path/my_images LABELS_PATH=... make run-evaluation`): the
+  absolute path of the image, for example `/home/analyst/2025-project-roost-evaluation/my_images/scene-1.jpg`.
 
-The series metadata is used to:
-- Calculate MAP (Mean Average Precision) for each series
-- Determine ground truth for precision/recall calculations
-- Separate distance distributions into same-series vs different-series pairs
+A folder whose path contains a `resources/` folder is an exception: the evaluation shortens such
+paths to start at `resources/`. The bundled labels file,
+[image/resources/labels/images_series_labels.json](image/resources/labels/images_series_labels.json),
+therefore lists its images as `./resources/images/...`.
 
-## Test Logs
+## Unit tests
 
-All test runs create detailed logs in `OUTPUT_DIR/test_run_logs/` (default `./results/test_run_logs`):
-- Format: `{test_run_type}_{date}_{time}.log` (e.g., `smoke_20251107_115430.log`)
-- Terminal shows minimal progress output
-- Full logs with timestamps saved to files
+The unit tests in `hma/unit_tests/` replace HMA's HTTP interface with mocks and need no running
+services. `make unit-test` runs them together with the Sentinel tests. To run only the HMA tests:
 
-## Features
+```bash
+make create-env
+.venv/bin/pip install -r hma/requirements-dev.txt
+PYTHONPATH=. .venv/bin/python -m pytest hma/unit_tests -v
+```
 
-- **Automatic database cleanup**: Both smoke test and full test suite clean the database and populate it with test images
-- **Test isolation**: Each test run starts with a fresh database and empty index
-- **CLIP extension support**: HMA configured with clip_float as the default signal for semantic image matching
-- **Custom endpoints**: Includes `lookup_topk` and `lookup_threshold` endpoints via patch
-- **File logging**: All test output logged to files with minimal terminal noise
+## Result files
 
-## HMA Configuration
+A full evaluation (`EVAL_MODE=test`) writes its results to
+`OUTPUT_DIR/evaluation_results/<timestamp>/` (by default `./results/evaluation_results/<timestamp>/`):
 
-- **Repository**: https://github.com/facebook/ThreatExchange
-- **Commit**: build-time `THREATEXCHANGE_COMMIT` (default in `hma/Dockerfile.hma`, override in `docker-compose.yaml`). To change: set build-time `THREATEXCHANGE_COMMIT` (in `docker-compose.yaml` or via `THREATEXCHANGE_COMMIT=... docker compose up --build -d`).
-- **Port**: 5005 (host) → 5100 (container)
-- **Network**: `shared-hma-network`
-- **Config**: `hma/omm_config.py` (includes CLIP extension)
+| File | Content |
+| --- | --- |
+| `pairwise_<signal_type>_compare.csv` | The distance between every pair of images |
+| `topk_test_<signal_type>_results.csv` | The top-k matches of each image, for each k up to `MAX_K` |
+| `threshold_test_<signal_type>_results.csv` | The matches of each image at each threshold of the sweep |
+| `content_id_to_image_<signal_type>.json` | The mapping from HMA content IDs to images, with the real file paths |
+| `map_by_series_<signal_type>_results.csv` | Mean average precision (mAP) for each series at each k |
+| `precision_recall_<signal_type>_results.csv` | Precision, recall and the true-positive, false-positive and false-negative counts at 200 distance thresholds spread over the observed distances |
+| `precision_recall_<signal_type>_curve.png` | The precision-recall curve |
+| `distance_distribution_<signal_type>.png` | Histograms of the distances between images of the same series and of different series |
 
-### Signal Types Configuration
+The precision-recall file and the distance distribution are the inputs for choosing a match
+threshold: the root [README.md](../README.md#run-on-other-data-and-choose-thresholds) explains how.
 
-Signal types are configured in `hma/omm_config.py`. This evaluation uses **CLIPFloatSignal** by default.
+Every run also writes a log to `OUTPUT_DIR/test_run_logs/`, named `{test_run_type}_{date}_{time}.log`
+(for example `smoke_20251107_115430.log`). The terminal shows progress only; the log holds the full
+output with timestamps, including real file paths.
 
-**Available signals:**
-- **HMA built-in:**
-  - `PdqSignal`: Meta's perceptual hash for images (0-256 range)
-  - `VideoMD5Signal`: MD5 hash for exact video matching
-- **CLIP extension:**
-  - `CLIPSignal`: Integer-based CLIP embeddings (0-100 range)
-  - `CLIPFloatSignal`: Float-based CLIP embeddings (0.0-1.0 range) - **default**
+## HMA configuration
 
-To enable additional signals, edit `hma/omm_config.py` and uncomment the desired signal types in the `signal_types` list.
+- **Source:** [facebook/ThreatExchange](https://github.com/facebook/ThreatExchange), at the commit
+  given by the build argument `THREATEXCHANGE_COMMIT` in both the `hma-migrations` and `hma-app`
+  services of the root `docker-compose.yaml`. To build another commit, change it in both services
+  and run `docker compose build hma-app hma-migrations`, then `docker compose up -d hma-app`.
+- **Patch:** [resources/patches/hma.patch](resources/patches/hma.patch) adds the `lookup_topk` and
+  `lookup_threshold` endpoints that the evaluations use.
+- **CLIP extension:** [tx-extension-clip](https://github.com/UMass-Rescue/tx-extension-clip), cloned
+  from the head of its `main` branch at build time.
+- **Port:** 5005 on the host, 5100 in the container. The web interface is at
+  <http://localhost:5005/ui/>.
+- **Network:** `shared-hma-network`.
+- **Configuration file:** [omm_config.py](omm_config.py), which enables the CLIP extension. It is
+  copied into the HMA image at build time.
 
-### CLIP Index Configuration
+### Signal types
+
+[omm_config.py](omm_config.py) selects the signal types HMA computes. As built, HMA computes only
+`CLIPFloatSignal`. The available signals are:
+
+- HMA built-in: `PdqSignal`, Meta's perceptual hash for images (Hamming distance, 0 to 256), and
+  `VideoMD5Signal`, an MD5 hash for exact video matches.
+- CLIP extension: `CLIPSignal`, the Hamming distance between 512-bit hashes (0 to 512), and
+  `CLIPFloatSignal`, the cosine distance between embeddings (0.0 to 2.0; the default).
+
+To enable another signal, uncomment it in the `signal_types` list in `omm_config.py` and run
+`docker compose up --build -d hma-app`. `SIGNAL_TYPE` then selects it for a run.
+
+### CLIP index
 
 The CLIP extension supports two index types for `clip_float`:
-- **HNSW (Approximate)**: Fast approximate nearest neighbor search (default)
-- **Flat (Exact)**: Exact search using brute-force comparison
 
-To disable HNSW and use exact/flat search, add to the `hma-app` service in `docker-compose.yaml`:
-```yaml
-hma-app:
-  environment:
-    <<: *omm-variables
-    CLIP_DISABLE_HNSW_INDEX: 'true'
-```
+- HNSW: approximate nearest-neighbor search; the default.
+- Flat: exact comparison with every stored hash.
 
-**Check which index type is being used** (logs appear when index is loaded at runtime):
+To use the flat index, uncomment `CLIP_DISABLE_HNSW_INDEX: 'true'` under the `hma-app` service in the
+root `docker-compose.yaml` and run `docker compose up -d hma-app`. HMA logs the index type when it
+loads the index:
+
 ```bash
-# After running tests - check signal-level wrapper
 docker compose logs hma-app 2>&1 | grep "CLIP_SIGNAL_INDEX_TYPE" | head -1
-# Example output: CLIPHNSWIndex (approximate/hnsw search wrapper, M=32, ef_construction=200, ef_search=128)
+# CLIP_SIGNAL_INDEX_TYPE: CLIPFloatHNSWIndex (approximate/hnsw search wrapper, M=32, ef_construction=200, ef_search=128)
 
-# Or check matcher-level FAISS index
 docker compose logs hma-app 2>&1 | grep "CLIP_MATCHER_INDEX_TYPE" | head -1
-# Example output: CLIPHNSWVectorIndex (approximate/hnsw search, M=32, ef_construction=200, ef_search=128)
+# CLIP_MATCHER_INDEX_TYPE: CLIPFloatVectorHNSWIndex (approximate/hnsw search, M=32, ef_construction=200, ef_search=128)
 ```
 
-With `CLIP_DISABLE_HNSW_INDEX: 'true'` you'll see `CLIPFloatIndex (exact/flat)` or `CLIPFloatVectorIndex (exact/flat)` instead.
+With the flat index, the lines name `CLIPFloatFlatIndex (exact/flat search wrapper)` and
+`CLIPFloatVectorFlatIndex (exact/flat search)`.
 
-## Environment Variables
+## Environment variables
 
-(`EVAL_MODE` and `OUTPUT_DIR` are shared with Sentinel — see the root [README.md](../README.md).
-The variables below are the image evaluation's; the video evaluation's are in
+`EVAL_MODE` and `OUTPUT_DIR` are described in the root [README.md](../README.md#interfaces). The
+variables below belong to the image evaluation; the video evaluation's are listed in
 [video/docs/EVALUATION_DESCRIPTION.md](video/docs/EVALUATION_DESCRIPTION.md) and
-[video/docs/FRAME_SELECTION.md](video/docs/FRAME_SELECTION.md).)
+[video/docs/FRAME_SELECTION.md](video/docs/FRAME_SELECTION.md).
 
-### Test Configuration
-- `BANK_NAME`: Bank name for testing (default: `TEST_BANK_DATA`)
-- `SIGNAL_TYPE`: Signal type for matching (default: `clip_float`)
-  - `clip_float`: Float-based distance/thresholds (0.0-1.0 range) - **default**
-  - Can be changed to other signal types if available (e.g., `SIGNAL_TYPE=clip` for integer-based thresholds)
-- `MAX_K`: Maximum k for top-k test (default: `5`)
-- `THRESHOLD_MAX`: Maximum threshold value (default: `1.0` for clip_float, `100` for clip)
-- `THRESHOLD_STEP`: Threshold step size (default: `0.2` for clip_float, `20` for clip)
+| Variable | Effect | Default |
+| --- | --- | --- |
+| `IMAGE_INPUT_DIR` | Folder of images to evaluate | `hma/image/resources/images/` |
+| `LABELS_PATH` | Labels file that groups the images into series | `hma/image/resources/labels/images_series_labels.json` |
+| `BANK_NAME` | Bank to create in HMA | `TEST_BANK_DATA` |
+| `SIGNAL_TYPE` | Signal used for matching: `clip_float`, or `clip` once enabled ([Signal types](#signal-types)) | `clip_float` |
+| `MAX_K` | Largest k of the top-k suite | `5` |
+| `THRESHOLD_MAX` | Largest threshold of the threshold suite | `1.0` for `clip_float`, `100` for `clip` |
+| `THRESHOLD_STEP` | Step of the threshold suite | `0.2` for `clip_float`, `20` for `clip` |
+| `HMA_HOST`, `HMA_PORT` | HMA address. Docker Compose sets `hma-app` and `5100`; the `make` targets set `localhost` and `5005` | `host.docker.internal`, `5005` |
+| `DEANONYMIZE_IMAGE_PATHS` | `1` writes real file paths into the CSV result files instead of anonymous identifiers; this also applies to video paths | anonymization on |
+| `ANON_ID_MAP_FILEPATH` | File that stores the mapping from file paths to anonymous identifiers, read before a run and updated after it | `OUTPUT_DIR/file_to_id_map/anon_id_map.json` |
 
-### HMA Connection (auto-configured in docker-compose)
-- `HMA_HOST`: `hma-app` (internal container name)
-- `HMA_PORT`: `5100` (internal container port)
-
-### Output and Anonymization
-- Results: `OUTPUT_DIR/evaluation_results/<timestamp>/...`
-- Logs: `OUTPUT_DIR/test_run_logs/`
-- Mapping: `OUTPUT_DIR/file_to_id_map/anon_id_map.json` (default if not overridden)
-- `DEANONYMIZE_IMAGE_PATHS`: Set to `1` to disable anonymization (filename anonymization is ON by default; it covers video paths too).
-- `ANON_ID_MAP_FILEPATH`: Optional override for the mapping file path. If set, uses this as a persistent path→ID store (loads existing mappings and updates after runs). The file contains `{ "<full_path>": "<id>" }`. **DON'T SHARE THIS FILE** if you don't want to leak original image or video paths.
-
-## Results
-
-Test results are saved under `OUTPUT_DIR/evaluation_results/<timestamp>/` (default `./results/evaluation_results/<timestamp>/`):
-- `pairwise_<signal_type>_compare.csv`
-- `topk_test_<signal_type>_results.csv`
-- `threshold_test_<signal_type>_results.csv`
-- `content_id_to_image_<signal_type>.json`
+The mapping file, the `content_id_to_*.json` files and the image evaluation's logs contain the real
+file paths of the evaluated images and videos and are not to be shared
+([#51](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/51)).
 
 ## Troubleshooting
 
-```bash
-# Check service status
-docker compose ps
-
-# View logs
-docker compose logs hma-app
-docker compose logs evaluation
-
-# Check HMA API
-curl http://localhost:5005/c/banks
-
-# Verify database
-docker compose exec hma-postgresql psql -U postgres -d media_match -c "\dt"
-```
-
-## Description of the tests
-
-Refer to [image/docs/EVALUATION_DESCRIPTION.md](image/docs/EVALUATION_DESCRIPTION.md) for an overview of the tests.
+[image/docs/TEST_COMMANDS.md](image/docs/TEST_COMMANDS.md#service-checks) lists the commands that
+check HMA, its database and its logs.

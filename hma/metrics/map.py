@@ -18,7 +18,7 @@ def build_rankings(
     Build a neighbor ranking for each image:
     - For each pair (a, b, d), add (b, d) to a's list and (a, d) to b's list.
     - If duplicate pairs occur, keep the smallest distance.
-    - Sort neighbor lists by ascending distance.
+    - Sort neighbor lists by ascending distance, and neighbors at the same distance by name.
     Returns dict: image_path -> list of (neighbor_path, distance) tuples.
     """
     neighbors: Dict[str, Dict[str, float]] = {}
@@ -46,7 +46,7 @@ def build_rankings(
 
     rankings: Dict[str, List[Tuple[str, float]]] = {}
     for img, nbrs in neighbors.items():
-        rankings[img] = sorted(nbrs.items(), key=lambda kv: kv[1])
+        rankings[img] = sorted(nbrs.items(), key=lambda kv: (kv[1], kv[0]))
     return rankings
 
 

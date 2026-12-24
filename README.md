@@ -50,7 +50,7 @@ before relying on them, and so that performance can be tracked across releases.
 
 | Evaluation | Dataset | How to obtain it |
 | --- | --- | --- |
-| Image | 31 test images in 5 series | Included in [hma/image/resources/](hma/image/resources/); [NOTICE](NOTICE) lists their sources. |
+| Image | 30 test images in 4 series | Included in [hma/image/resources/](hma/image/resources/); [NOTICE](NOTICE) lists their sources. |
 | Video | [video-series-dataset](https://github.com/UMass-Rescue/video-series-dataset): 398 clips of 3 seconds in 100 series, cut from Meta's SA-V dataset | `make fetch-video-dataset` (approximately 550 MB). |
 | Sentinel | Synthetic grooming conversations | Access is granted on request from the ROOST team ([roost.tools](https://roost.tools/)). Place the dataset folder inside `sentinel/dataset/`, or set `SENTINEL_DATASET_DIR` to the folder that contains its `labeled_conversations.csv`. |
 

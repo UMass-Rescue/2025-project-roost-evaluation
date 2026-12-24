@@ -31,7 +31,7 @@ folder (by default `hma/image/resources/images/`) and then queries HMA with each
 
 HMA rebuilds its index in the background every 60 seconds, and its lookups load the rebuilt index
 within the next 30 seconds, so uploaded images are not searchable at once. Before the first query
-the run waits until a lookup returns the image uploaded last. With the 31 bundled images on an
+the run waits until a lookup returns the image uploaded last. With the 30 bundled images on an
 Apple M2 Max and the default CPU build, the wait took approximately 40 to 70 seconds. The run prints
 a line that begins with `✗` and exits with status 1 in each of these cases:
 
@@ -55,6 +55,14 @@ The smoke test ends with `✓ Smoke test completed.`. The full evaluation prints
 are `make smoke-test` and `make run-evaluation`. Further variants (top-k size, threshold sweep,
 individual suites, recomputing the metrics) are listed in
 [image/docs/TEST_COMMANDS.md](image/docs/TEST_COMMANDS.md).
+
+The 30 bundled images form four series: three series of 3 or 4 photographs of one person each, and
+one series of 19 images, one photograph and 18 edited copies of it (blurred, sharpened, adjusted in
+contrast or saturation, resized, cropped to a square, rotated and flipped). With the pinned HMA and
+CLIP versions, the `clip_float` signal and the default `MAX_K` and threshold sweep, on an Apple M2 Max
+with the default CPU build, the full evaluation of these images reports an mAP@1 of 0.854 and an
+mAP@5 of 0.943, and a [Match precision and recall](#result-files) of 1.000 and 0.376 at the distance
+0.10 and of 0.973 and 0.973 at 0.30. These values serve as a reference for checking a new setup.
 
 ### Run on other images
 
@@ -163,8 +171,9 @@ The pairwise precision-recall compares every pair of images directly, without HM
 measures the embeddings alone.
 
 The mAP is computed from the top-k file and the Match precision-recall from the threshold file, each
-with the content ID mapping. When the mapping is missing, unreadable or empty, the mAP and Match
-lines print `✗ Cannot read the content ID mapping` or
+with the content ID mapping. Images at the same distance from a query are ranked by name, so the
+results do not depend on the order in which the images were uploaded. When the mapping is missing,
+unreadable or empty, the mAP and Match lines print `✗ Cannot read the content ID mapping` or
 `✗ The content ID mapping ... is not a non-empty JSON object` and neither file is written. When any
 metric file cannot be written, the run still writes the other metric files, then prints
 `✗ Not every metric file was written` and exits with status 1. A failure to create the bank in HMA
@@ -253,7 +262,7 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | `LABELS_PATH` | Labels file that groups the images into series | The bundled labels file for the bundled images; for any other folder, labels built from its series subfolders, or no labels when it has no series subfolder ([Run on other images](#run-on-other-images)) |
 | `BANK_NAME` | Bank to create in HMA | `TEST_BANK_DATA` |
 | `SIGNAL_TYPE` | Signal used for matching: `clip_float`, or `clip` once enabled ([Signal types](#signal-types)) | `clip_float` |
-| `MAX_K` | Largest k of the top-k suite | The number of images in the largest series of the labels file, plus one for the query's own match (13 for the bundled images); 10 for a run without series |
+| `MAX_K` | Largest k of the top-k suite | The number of images in the largest series of the labels file, plus one for the query's own match (20 for the bundled images); 10 for a run without series |
 | `THRESHOLD_MAX` | Largest threshold of the threshold suite | `0.5` for `clip_float`, `100` for `clip` |
 | `THRESHOLD_STEP` | Step of the threshold suite | `0.05` for `clip_float`, `20` for `clip` |
 | `INDEX_WAIT_TIMEOUT` | Seconds to wait until HMA's lookups find the uploaded images before the run exits with status 1 | `180` |

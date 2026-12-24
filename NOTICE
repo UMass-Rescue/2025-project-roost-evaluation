@@ -20,10 +20,10 @@ The following images in hma/image/resources/images/ are unmodified copies of
 files in ThreatExchange:
 
   From pdq/data/bridge-mods/:
-    aaa-orig.jpg, blur-a-little.jpg, blur-a-lot.jpg, high-contrast.jpg,
-    high-saturation.jpg, sharpen-a-little.jpg, sharpen-a-lot.jpg,
-    shrink-a-little.jpg, shrink-a-lot.jpg, square-128x128.jpg,
-    square-256x256.jpg, square-512x512.jpg
+    blur-a-little.jpg, blur-a-lot.jpg, high-contrast.jpg, high-saturation.jpg,
+    sharpen-a-little.jpg, sharpen-a-lot.jpg, shrink-a-little.jpg,
+    shrink-a-lot.jpg, square-128x128.jpg, square-256x256.jpg,
+    square-512x512.jpg
 
   From pdq/data/reg-test-input/dih/:
     bridge-1-original.jpg, bridge-2-rotate-90.jpg, bridge-3-rotate-180.jpg,

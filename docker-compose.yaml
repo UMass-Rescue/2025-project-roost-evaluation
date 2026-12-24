@@ -1,12 +1,21 @@
-# ThreatExchange commit hash (compatible with hma.patch)
-# Commit: aff3f3b8
+# HMA: the ThreatExchange and tx-extension-clip commits are pinned in hma/Dockerfile.hma
+# (see "HMA configuration" in hma/README.md).
 #
 # Sentinel API (rare-class affinity detector) commit
 # Repo: https://github.com/UMass-Rescue/sentinel-api
-# Commit: 29c84fb9651f48d4e347fdc8e99cfcb7e7914ec7
+# Commit: 335c8388a85b95ab6558819921feb3f079de4274
 #
 # Default: CPU. For GPU: uncomment deploy below and build with:
 #   PYTORCH_CUDA=cu128 docker compose build --no-cache
+x-hma-build: &hma-build
+  context: .
+  dockerfile: hma/Dockerfile.hma
+  args:
+    # Passed only when set in the environment or .env; otherwise hma/Dockerfile.hma's default applies.
+    THREATEXCHANGE_COMMIT:
+    TX_EXTENSION_CLIP_COMMIT:
+    PYTORCH_CUDA: ${PYTORCH_CUDA:-cpu}  # GPU: PYTORCH_CUDA=cu128 (match nvidia-smi)
+
 x-postgres-variables: &postgres-variables
   POSTGRES_USER: postgres
   POSTGRES_PASSWORD: postgres
@@ -37,12 +46,7 @@ services:
       - shared-hma-network
 
   hma-migrations:
-    build:
-      context: .
-      dockerfile: hma/Dockerfile.hma
-      args:
-        THREATEXCHANGE_COMMIT: aff3f3b8
-        PYTORCH_CUDA: ${PYTORCH_CUDA:-cpu}  # GPU: PYTORCH_CUDA=cu128
+    build: *hma-build
     restart: no
     environment:
       <<: *omm-variables
@@ -54,12 +58,7 @@ services:
     command: /app/scripts/db-migrate.sh
 
   hma-app:
-    build:
-      context: .
-      dockerfile: hma/Dockerfile.hma
-      args:
-        THREATEXCHANGE_COMMIT: aff3f3b8
-        PYTORCH_CUDA: ${PYTORCH_CUDA:-cpu}  # GPU: PYTORCH_CUDA=cu128 (match nvidia-smi)
+    build: *hma-build
     restart: unless-stopped
     ports:
       - "5005:5100"
@@ -85,7 +84,7 @@ services:
 
   sentinel-app:
     build:
-      context: https://github.com/UMass-Rescue/sentinel-api.git#29c84fb9651f48d4e347fdc8e99cfcb7e7914ec7
+      context: https://github.com/UMass-Rescue/sentinel-api.git#335c8388a85b95ab6558819921feb3f079de4274
     restart: unless-stopped
     ports:
       - "8001:8000"

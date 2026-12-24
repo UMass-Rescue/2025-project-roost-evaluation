@@ -124,13 +124,25 @@ output with timestamps, including real file paths.
 ## HMA configuration
 
 - **Source:** [facebook/ThreatExchange](https://github.com/facebook/ThreatExchange), at the commit
-  given by the build argument `THREATEXCHANGE_COMMIT` in both the `hma-migrations` and `hma-app`
-  services of the root `docker-compose.yaml`. To build another commit, change it in both services
-  and run `docker compose build hma-app hma-migrations`, then `docker compose up -d hma-app`.
+  given by the default of the build argument `THREATEXCHANGE_COMMIT` in
+  [Dockerfile.hma](Dockerfile.hma).
 - **Patch:** [resources/patches/hma.patch](resources/patches/hma.patch) adds the `lookup_topk` and
   `lookup_threshold` endpoints that the evaluations use.
-- **CLIP extension:** [tx-extension-clip](https://github.com/UMass-Rescue/tx-extension-clip), cloned
-  from the head of its `main` branch at build time.
+- **CLIP extension:** [tx-extension-clip](https://github.com/UMass-Rescue/tx-extension-clip), at the
+  commit given by the default of the build argument `TX_EXTENSION_CLIP_COMMIT` in
+  [Dockerfile.hma](Dockerfile.hma).
+- **Building other commits:** to build HMA from another commit without editing the Dockerfile, set
+  `THREATEXCHANGE_COMMIT` or `TX_EXTENSION_CLIP_COMMIT` when building, then restart HMA:
+
+  ```bash
+  TX_EXTENSION_CLIP_COMMIT=<commit> docker compose build hma-app hma-migrations
+  docker compose up -d hma-app
+  ```
+
+  Compose passes either variable whenever it is set in the environment or in a `.env` file, even
+  when its value is empty; a later build without the variable returns to the pinned default. The
+  build stops with an error when the commit does not exist, or when `hma.patch` does not apply to
+  the ThreatExchange commit.
 - **Port:** 5005 on the host, 5100 in the container. The web interface is at
   <http://localhost:5005/ui/>.
 - **Network:** `shared-hma-network`.

@@ -164,10 +164,9 @@ flowchart LR
   [Dockerfile](Dockerfile), serves all three evaluations, and the repository is mounted into it at
   `/build`. Before each image or video run it connects to **hma-postgresql** directly and deletes
   all data in HMA's database.
-- **hma-app** is HMA, built by [hma/Dockerfile.hma](hma/Dockerfile.hma) from a pinned
-  ThreatExchange commit, a patch that adds the top-k and threshold lookup endpoints the evaluations
-  use ([hma/resources/patches/](hma/resources/patches/)), and the CLIP extension at the head of its
-  `main` branch. It stores banks and hashes in **hma-postgresql**. The database schema belongs to
+- **hma-app** is HMA, built by [hma/Dockerfile.hma](hma/Dockerfile.hma) from pinned commits of
+  ThreatExchange and the CLIP extension, with a patch that adds the top-k and threshold lookup
+  endpoints the evaluations use ([hma/resources/patches/](hma/resources/patches/)). It stores banks and hashes in **hma-postgresql**. The database schema belongs to
   HMA and is created by HMA's own migrations (the `hma-migrations` service); this repository adds
   no tables.
 - **sentinel-app** is the Sentinel API, built from a pinned sentinel-api commit. It shares the

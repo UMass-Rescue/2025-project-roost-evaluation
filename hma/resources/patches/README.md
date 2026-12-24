@@ -13,9 +13,7 @@ git diff origin/main origin/development > hma.patch
 
 2. Copy to `hma/resources/patches/hma.patch`
 
-3. Update the commit hash at THREATEXCHANGE_COMMIT in `Dockerfile.hma`
-
-4. Update the commit hash at THREATEXCHANGE_COMMIT in `docker-compose.yaml` 
+3. Update the default of `THREATEXCHANGE_COMMIT` in `hma/Dockerfile.hma`.
 
 ## Usage
 

@@ -76,3 +76,9 @@ def _log_warning(msg):
     get_logger().warning(msg)
 def _log_error(msg, console=True):
     get_logger().error(msg, extra={"console": console})
+
+
+def report_failure(message: str, log_message: str = "") -> None:
+    """Print a failure line that begins with ✗ and log it (as log_message, when given) to the log file."""
+    print(f"✗ {message}")
+    _log_error(log_message or message, console=False)

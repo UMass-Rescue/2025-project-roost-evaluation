@@ -10,7 +10,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from hma.logging_utils import get_log_file, setup_logging
+from hma.logging_utils import get_log_file, report_failure, setup_logging
 from hma.results_utils import read_csv_rows
 from hma.video.evaluate import SIGNAL_TYPE, EvaluationConfig, run
 from hma.video.sample_videos import make_sample_videos
@@ -63,7 +63,12 @@ def main() -> int:
     print(f"$ python -m hma.video.sample_videos {sample_dir}")
     make_sample_videos(sample_dir)
     print(f"$ VIDEO_INPUT_DIR={sample_dir} BANK_NAME={bank_name} python hma/video/evaluate.py")
-    summary = run(sample_dir, bank_name, config)
+    try:
+        summary = run(sample_dir, bank_name, config)
+    except (RuntimeError, TimeoutError) as e:
+        report_failure(str(e))
+        print(f"Logs: {get_log_file()}")
+        return 1
 
     problems = check_results(summary)
     if problems:

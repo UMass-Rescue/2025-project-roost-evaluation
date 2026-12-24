@@ -1,6 +1,7 @@
 import os
 import json
 import time
+import traceback
 import requests
 from requests import RequestException, Timeout
 from hma.logging_utils import _log_debug, _log_info, _log_warning, _log_error
@@ -20,6 +21,9 @@ hash_batch_url = hma_app_url + "/h/hash/batch"
 match_url = hma_app_url + "/m/lookup"
 match_url_topk = hma_app_url + "/m/lookup_topk"
 match_url_threshold = hma_app_url + "/m/lookup_threshold"
+
+# Database hosts that the reset clears without HMA_ALLOW_DB_RESET=1: this machine and the Docker Compose service
+LOCAL_DB_HOSTS = {"localhost", "127.0.0.1", "::1", "hma-postgresql"}
 
 
 # Seconds to wait for HMA's answer to one request: calls that hash images, which take longest on CPU, get the
@@ -524,19 +528,24 @@ class HMAClient:
             return {"status": "failure", "error": str(e)}
 
     def create_fresh_database(self):
-        """
-        Clear all data from the database to ensure a fresh start.
-        Clears all tables and PostgreSQL large objects (where HMA stores indexes).
+        """Delete all of HMA's data: every table and the PostgreSQL large objects that hold the indexes.
+
+        Raises RuntimeError when the database is not local (unless HMA_ALLOW_DB_RESET=1) or cannot be cleared.
         """
         if not PSYCOPG2_AVAILABLE:
-            _log_warning("psycopg2 not available, cannot clear database")
-            return False
+            raise RuntimeError("Cannot clear HMA's database: psycopg2 is not installed.")
 
-        db_host = os.getenv("POSTGRES_HOST", "hma-postgresql")
+        db_host = os.getenv("POSTGRES_HOST", "hma-postgresql").strip()
         db_port = os.getenv("POSTGRES_PORT", "5432")
         db_user = os.getenv("POSTGRES_USER", "postgres")
         db_password = os.getenv("POSTGRES_PASSWORD", "postgres")
         db_name = os.getenv("POSTGRES_DB", "media_match")
+        if db_host.lower() not in LOCAL_DB_HOSTS and os.getenv("HMA_ALLOW_DB_RESET", "").strip() != "1":
+            raise RuntimeError(
+                f"Refusing to clear the database at POSTGRES_HOST={db_host}: a run clears it only when the host is "
+                "localhost, 127.0.0.1, ::1 or hma-postgresql, because each run deletes all of HMA's data. "
+                "Set HMA_ALLOW_DB_RESET=1 to clear it."
+            )
 
         try:
             _log_info("Clearing all data from database...")
@@ -613,18 +622,15 @@ class HMAClient:
                     break  # No more data to clear
             
             _log_info("✓ Database cleared successfully")
-            return True
 
         except Exception as e:
-            _log_error(f"Failed to clear database: {e}")
-            import traceback
-            _log_error(traceback.format_exc())
-            return False
+            _log_error(traceback.format_exc(), console=False)
+            raise RuntimeError(f"Could not clear HMA's database at {db_host}:{db_port}: {' '.join(str(e).split())}") from e
 
-    def cleanup_test_environment(self) -> bool:
-        """Clear all of HMA's database data, so that no banks or indexes remain from earlier runs."""
+    def cleanup_test_environment(self) -> None:
+        """Clear all of HMA's database data, so that no banks or indexes remain from earlier runs.
+
+        Raises RuntimeError, with the reason, when the database is not cleared.
+        """
         _log_info("Cleaning up test environment...")
-        if self.create_fresh_database():
-            return True
-        _log_error("Failed to clear database")
-        return False
+        self.create_fresh_database()

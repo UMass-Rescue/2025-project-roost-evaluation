@@ -35,6 +35,9 @@ the run waits until a lookup returns the image uploaded last. With the 30 bundle
 Apple M2 Max and the default CPU build, the wait took approximately 40 to 70 seconds. The run prints
 a line that begins with `✗` and exits with status 1 in each of these cases:
 
+- the run cannot clear HMA's database, or refuses to clear it because `POSTGRES_HOST` is not one of
+  the local hosts listed in [Environment variables](#environment-variables). When the run refuses,
+  it deletes nothing; in both cases it uploads nothing;
 - the input folder holds no images;
 - an upload fails or returns no content ID. Every image is uploaded before the run stops;
 - the lookup does not return the image uploaded last within `INDEX_WAIT_TIMEOUT` seconds (180 by
@@ -213,8 +216,8 @@ output with timestamps, including real file paths.
   when its value is empty; a later build without the variable returns to the pinned default. The
   build stops with an error when the commit does not exist, or when `hma.patch` does not apply to
   the ThreatExchange commit.
-- **Port:** 5005 on the host, 5100 in the container. The web interface is at
-  <http://localhost:5005/ui/>.
+- **Port:** 5005 on the host, published on `127.0.0.1` only; 5100 in the container. The web
+  interface is at <http://localhost:5005/ui/>.
 - **Network:** `shared-hma-network`.
 - **Configuration file:** [omm_config.py](omm_config.py), which enables the CLIP extension. It is
   copied into the HMA image at build time.
@@ -321,8 +324,9 @@ With the flat index, the lines name `CLIPFloatFlatIndex (exact/flat search wrapp
 ## Environment variables
 
 `EVAL_MODE` and `OUTPUT_DIR` are described in the root [README.md](../README.md#interfaces). The
-variables below belong to the image evaluation, except `HMA_HOST`, `HMA_PORT`, `HMA_TIMEOUT` and
-`HMA_HASH_TIMEOUT`, which apply to the video evaluation too; the video evaluation's own are listed in
+variables below belong to the image evaluation, except the HMA address, the time limits and the
+database settings (the rows from `HMA_HOST` through `HMA_ALLOW_DB_RESET`), which apply to the video
+evaluation too; the video evaluation's own are listed in
 [video/docs/EVALUATION_DESCRIPTION.md](video/docs/EVALUATION_DESCRIPTION.md) and
 [video/docs/FRAME_SELECTION.md](video/docs/FRAME_SELECTION.md).
 
@@ -340,11 +344,13 @@ variables below belong to the image evaluation, except `HMA_HOST`, `HMA_PORT`, `
 | `HMA_HOST`, `HMA_PORT` | HMA address. Docker Compose sets `hma-app` and `5100`; the `make` targets set `localhost` and `5005` | `host.docker.internal`, `5005` |
 | `HMA_TIMEOUT` | Seconds to wait for HMA's answer to a request that does not hash images, such as a lookup, a comparison or a bank change | `60` |
 | `HMA_HASH_TIMEOUT` | Seconds to wait for HMA's answer to a request that hashes images: an image upload, or a hashing request of up to 32 images by default (`HASH_BATCH_SIZE` in the image evaluation, `VIDEO_EMBED_BATCH_SIZE` in the video evaluation) | `300` |
+| `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | HMA's PostgreSQL database, which each run clears. Docker Compose sets `hma-postgresql` and `5432`; the `make` targets set `localhost` and `55432` | `hma-postgresql`, `5432`, `postgres`, `postgres`, `media_match` |
+| `HMA_ALLOW_DB_RESET` | `1` lets a run clear a database whose `POSTGRES_HOST` is not `localhost`, `127.0.0.1`, `::1` or `hma-postgresql`. Without it, such a run stops with `✗` and exit status 1 before it deletes anything | not set |
 | `DEANONYMIZE_IMAGE_PATHS` | `1` writes file paths into the CSV result files instead of anonymous identifiers: image paths relative to the image folder, and video paths as the video evaluation finds them | anonymization on |
 | `ANON_ID_MAP_FILEPATH` | File that stores the mapping from file paths to anonymous identifiers, read before a run and updated after it | `OUTPUT_DIR/file_to_id_map/anon_id_map.json` |
 
 The mapping file, the `content_id_to_*.json` and `series_labels.json` files, the CSV result files
-of a run with `DEANONYMIZE_IMAGE_PATHS=1`, the image evaluation's logs and the terminal output of an image run that stops with `✗` contain the file paths of the evaluated images and videos and are not to be shared
+of a run with `DEANONYMIZE_IMAGE_PATHS=1`, the image evaluation's logs and the terminal output of an image or video run that stops with `✗` contain the file paths of the evaluated images and videos and are not to be shared
 ([#51](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/51)). The mapping file
 names images by their paths relative to the image folder, so two images with the same relative path
 in different image folders receive the same anonymous identifier.

@@ -18,8 +18,8 @@ The services must be running before any command below: complete "Start the servi
   and `docker compose up -d sentinel-app`. The Python packages of the image are not pinned yet
   ([sentinel-api#8](https://github.com/UMass-Rescue/sentinel-api/issues/8)), so a rebuild can install
   newer versions of them.
-- **Port:** 8001 on the host, 8000 in the container. The interactive API documentation is at
-  <http://localhost:8001/docs>.
+- **Port:** 8001 on the host, published on `127.0.0.1` only; 8000 in the container. The
+  interactive API documentation is at <http://localhost:8001/docs>.
 - **Network:** `shared-hma-network`.
 - **Settings of the `evaluation` service:** `SENTINEL_HOST=sentinel-app`, `SENTINEL_PORT=8000` and
   `SENTINEL_DATA_DIR=/data`.

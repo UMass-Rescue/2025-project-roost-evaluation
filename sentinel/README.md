@@ -52,7 +52,8 @@ team. Place the dataset folder inside `sentinel/dataset/`; the evaluation uses t
 contains a `labeled_conversations.csv`, and stops with an error when more than one subfolder does.
 Alternatively, set `SENTINEL_DATASET_DIR` to the folder that contains the manifest. In the
 `evaluation` container, that folder must lie inside the repository folder and be given under
-`/build`, for example `/build/my_dataset`.
+`/build`, for example `/build/data/my_dataset` for a folder in `data/`, which Git excludes (not the
+`/data` volume that `SENTINEL_DATA_DIR` names).
 
 ### Manifest format
 

@@ -1,0 +1,55 @@
+name: Bug report
+description: An evaluation, a service or a command does not behave as the documentation describes.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Do not include images, videos or conversations from a dataset, dataset files, or the names or paths of files from a dataset; replace each of them with a placeholder ([Sensitive data](https://github.com/UMass-Rescue/2025-project-roost-evaluation/blob/main/CONTRIBUTING.md#sensitive-data)).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - Image evaluation
+        - Video evaluation
+        - Sentinel evaluation
+        - Building or starting the services
+        - Setup, documentation or other
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: The output of `git rev-parse --short HEAD`, or the branch name for a documentation problem.
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: Commands run
+      description: The exact commands, including environment variables such as `EVAL_MODE` or `SIGNAL_TYPE`. Replace the name of each data folder and file with a placeholder, for example `/build/data/<folder>`. Leave empty for a documentation problem.
+      render: bash
+    validations:
+      required: false
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: The result, with the relevant terminal output or log lines; replace the names and paths of files from a dataset with placeholders.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: The operating system, the CPU architecture and the Docker version; for a GPU build, also the `PYTORCH_CUDA` value and the CUDA version that `nvidia-smi` reports. Leave empty for a documentation problem.
+    validations:
+      required: false

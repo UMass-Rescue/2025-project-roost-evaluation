@@ -57,36 +57,14 @@ See `hma/image/docs/TEST_COMMANDS.md`, `hma/video/README.md`, `sentinel/README.m
 
 ## CI
 
-`.github/workflows/ci.yml` runs lint, unit tests and the image build on every PR; keep it
-green. PRs use `.github/pull_request_template.md`.
+`.github/workflows/ci.yml` runs lint, unit tests, the image build and the
+constraints check on every PR; keep it green. PRs use `.github/pull_request_template.md`.
 
-## Code conventions
+## Code conventions and sensitive data
 
-- stdlib only for data handling (`csv`, `pathlib.Path`, `dataclasses`) — no
-  `pandas`.
-- The Python packages that the `evaluation` and HMA images install from
-  package indexes are pinned in `constraints.txt` and
-  `hma/constraints-hma.txt`; regenerate them with `make update-pins`, never
-  by hand.
-- Configuration via env vars (`SIGNAL_TYPE`, `EVAL_MODE`, `OUTPUT_DIR`,
-  per-service host/port vars), not hardcoded values.
-- External services (HMA/ThreatExchange, Sentinel API) are built via
-  pinned-commit Docker builds, never vendored/copied into this repo's source
-  tree.
-- Any third-party file added to the repository (copied or adapted code,
-  configuration, or test data) must be listed in `NOTICE` with its source and
-  license.
-
-## Sensitive-data handling
-
-- Any real dataset under `sentinel/dataset/` (or any future sensitive eval
-  data) must never be committed — gitignored, access-controlled, obtained
-  separately.
-- Dataset-specific preprocessing/cleanup logic belongs in that dataset's own
-  repo, not here — this repo only ever consumes an already-clean,
-  pre-labeled export.
-- Don't print/log raw sensitive content (e.g. full conversation text) into
-  shared outputs, logs, or commit messages.
+Follow the "Conventions" and "Sensitive data" sections of `CONTRIBUTING.md`;
+they bind agents as well as people. Keep those rules there rather than
+restating them here.
 
 ## Git/PR hygiene
 
@@ -98,6 +76,8 @@ green. PRs use `.github/pull_request_template.md`.
 ## Further reading
 
 - `README.md` — shared setup/cleanup; links out to the two systems below
+- `CONTRIBUTING.md` — setup, checks, conventions, sensitive-data rules and
+  the pull request process
 - `hma/README.md` / `hma/image/docs/TEST_COMMANDS.md` — HMA setup, configuration, and
   exhaustive command reference
 - `hma/image/docs/EVALUATION_DESCRIPTION.md` — what each HMA test suite actually measures

@@ -1,0 +1,22 @@
+name: Feature request
+description: Propose a new capability or a change to an existing one.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Do not include images, videos or conversations from a dataset, dataset files, or the names or paths of files from a dataset; replace each of them with a placeholder ([Sensitive data](https://github.com/UMass-Rescue/2025-project-roost-evaluation/blob/main/CONTRIBUTING.md#sensitive-data)).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What cannot be done or measured with the current version, and whom it affects.
+    validations:
+      required: true
+  - type: textarea
+    id: goals
+    attributes:
+      label: Goals
+      description: The outcomes that resolve the problem, as a list.
+    validations:
+      required: true

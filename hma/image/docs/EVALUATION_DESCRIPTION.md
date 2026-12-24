@@ -91,8 +91,7 @@ down the ranking, and penalizes images of other series ranked above them.
 ## Limitations
 
 - **Approximate index.** The top-k and threshold suites search HMA's default HNSW index, which can
-  miss a match that the exact pairwise comparison finds. The difference is not measured yet
-  ([#33](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/33));
+  miss a match that the exact pairwise comparison finds. The difference is not measured yet;
   [CLIP index](../../README.md#clip-index) describes how to switch to the exact (flat) index.
 - **Index wait.** Before the first query, the run waits until a lookup finds the image uploaded last.
   The images uploaded earlier are assumed to be searchable by then, because each rebuild of HMA's

@@ -15,9 +15,8 @@ The services must be running before any command below: complete "Start the servi
 - **Commit:** pinned in `sentinel-app.build.context` in `docker-compose.yaml`, currently
   `335c8388a85b95ab6558819921feb3f079de4274`. To use another commit, change the reference after the
   `#` (and the comment at the top of the file), then run `docker compose build --no-cache sentinel-app`
-  and `docker compose up -d sentinel-app`. The Python packages of the image are not pinned yet
-  ([sentinel-api#8](https://github.com/UMass-Rescue/sentinel-api/issues/8)), so a rebuild can install
-  newer versions of them.
+  and `docker compose up -d sentinel-app`. The Python packages of the image are not pinned yet, so a
+  rebuild can install newer versions of them.
 - **Port:** 8001 on the host, published on `127.0.0.1` only; 8000 in the container. The
   interactive API documentation is at <http://localhost:8001/docs>.
 - **Network:** `shared-hma-network`.

@@ -7,9 +7,9 @@ exercised by the smoke test and the evaluation suites.
 from unittest.mock import MagicMock, patch
 
 import pytest
-from requests import RequestException
+from requests import RequestException, Timeout
 
-from hma.hma_client import HMAClient, wait_until_found
+from hma.hma_client import HMAClient, timeout_seconds, wait_until_found
 
 
 def _response(ok=True, status_code=200, json_data=None, text=""):
@@ -335,3 +335,51 @@ class TestWaitUntilFound:
         with patch("hma.hma_client.time.monotonic", side_effect=range(0, 100, 10)):
             with pytest.raises(TimeoutError, match="the last lookup failed: status 501"):
                 wait_until_found(lookups, "sig", "7", timeout=30)
+
+
+@pytest.fixture
+def default_timeouts(monkeypatch):
+    monkeypatch.delenv("HMA_TIMEOUT", raising=False)
+    monkeypatch.delenv("HMA_HASH_TIMEOUT", raising=False)
+
+
+@pytest.mark.usefixtures("default_timeouts")
+@patch("hma.hma_client.requests")
+class TestTimeouts:
+    def test_hashing_calls_wait_longer_than_the_other_calls(self, requests_mock, client, image):
+        requests_mock.get.return_value = _response(ok=True)
+        requests_mock.post.return_value = _response(json_data=[{"clip_float": "sig"}])
+        client.bank_exists("B")
+        client.hash_local_content_batch([image])
+        assert requests_mock.get.call_args.kwargs["timeout"] == 60
+        assert requests_mock.post.call_args.kwargs["timeout"] == 300
+
+    def test_the_settings_change_the_limits(self, requests_mock, client, monkeypatch):
+        monkeypatch.setenv("HMA_TIMEOUT", "5")
+        monkeypatch.setenv("HMA_HASH_TIMEOUT", "7.5")
+        requests_mock.post.return_value = _response(json_data={"matches": []})
+        client.match_with_signal_threshold("sig", 0.1, "clip_float")
+        assert requests_mock.post.call_args.kwargs["timeout"] == 5
+        requests_mock.post.return_value = _response(json_data=[{"clip_float": "sig"}])
+        client.hash_image_bytes([b"jpeg"], "clip_float")
+        assert requests_mock.post.call_args.kwargs["timeout"] == 7.5
+
+    def test_a_timeout_fails_the_call_and_names_the_setting(self, requests_mock, client):
+        requests_mock.post.side_effect = Timeout("read timed out")
+        result = client.match_with_signal_topk("sig", 3, "clip_float")
+        assert result["status"] == "failure" and "within 60 seconds (HMA_TIMEOUT)" in result["error"]
+        with pytest.raises(RuntimeError, match=r"within 300 seconds \(HMA_HASH_TIMEOUT\)"):
+            client.hash_image_bytes([b"jpeg"], "clip_float")
+
+    def test_a_batch_that_times_out_is_not_hashed_again_file_by_file(self, requests_mock, client, image):
+        requests_mock.post.side_effect = Timeout("read timed out")
+        results = client.hash_local_content_batch([image, image])
+        assert requests_mock.post.call_count == 1
+        assert [r["success"] for r in results] == [False, False] and "HMA_HASH_TIMEOUT" in results[0]["error"]
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "soon"])
+def test_a_timeout_setting_must_be_a_positive_number(monkeypatch, value):
+    monkeypatch.setenv("HMA_TIMEOUT", value)
+    with pytest.raises(ValueError, match="HMA_TIMEOUT must be a positive number of seconds"):
+        timeout_seconds("HMA_TIMEOUT")

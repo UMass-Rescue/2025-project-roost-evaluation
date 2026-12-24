@@ -44,6 +44,15 @@ a line that begins with `✗` and exits with status 1 in each of these cases:
   then stops without running the remaining suites or calculating the metrics.
 
 The `✗` line gives the number of failures and names the first one. The log file names each failure.
+A request that HMA does not answer within its time limit (`HMA_TIMEOUT` or `HMA_HASH_TIMEOUT`,
+[Environment variables](#environment-variables)) counts as a failed request, and the log names the
+setting. HMA serves one request at a time: when the run gives up on a request while still sending
+images to HMA, HMA's single Gunicorn worker can wait up to 20 minutes for the rest of the request
+(`--timeout 1200` in [Dockerfile.hma](Dockerfile.hma)) and answers no other request meanwhile. After
+a run that stops because a request exceeded its limit, restart HMA with
+`docker compose restart hma-app` before the next run. Each limit must be longer than HMA takes to
+answer one request of its kind on the hardware in use, including the time the request waits behind
+other requests; a shorter limit makes requests fail that HMA would answer.
 
 ```bash
 docker compose run --rm -e BANK_NAME=SMOKE_TEST evaluation   # smoke test: matches each image once
@@ -312,7 +321,8 @@ With the flat index, the lines name `CLIPFloatFlatIndex (exact/flat search wrapp
 ## Environment variables
 
 `EVAL_MODE` and `OUTPUT_DIR` are described in the root [README.md](../README.md#interfaces). The
-variables below belong to the image evaluation; the video evaluation's are listed in
+variables below belong to the image evaluation, except `HMA_HOST`, `HMA_PORT`, `HMA_TIMEOUT` and
+`HMA_HASH_TIMEOUT`, which apply to the video evaluation too; the video evaluation's own are listed in
 [video/docs/EVALUATION_DESCRIPTION.md](video/docs/EVALUATION_DESCRIPTION.md) and
 [video/docs/FRAME_SELECTION.md](video/docs/FRAME_SELECTION.md).
 
@@ -328,6 +338,8 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | `INDEX_WAIT_TIMEOUT` | Seconds to wait until HMA's lookups find the uploaded images before the run exits with status 1 | `180` |
 | `OUTPUT_FILE` | Name of the results file of one suite run alone ([TEST_COMMANDS.md](image/docs/TEST_COMMANDS.md#individual-test-suites)). Not to be set for a full evaluation: all three suites would write to the one file, and the metrics would not find their inputs | The suite's file name in [Result files](#result-files) |
 | `HMA_HOST`, `HMA_PORT` | HMA address. Docker Compose sets `hma-app` and `5100`; the `make` targets set `localhost` and `5005` | `host.docker.internal`, `5005` |
+| `HMA_TIMEOUT` | Seconds to wait for HMA's answer to a request that does not hash images, such as a lookup, a comparison or a bank change | `60` |
+| `HMA_HASH_TIMEOUT` | Seconds to wait for HMA's answer to a request that hashes images: an image upload, or a hashing request of up to 32 images by default (`HASH_BATCH_SIZE` in the image evaluation, `VIDEO_EMBED_BATCH_SIZE` in the video evaluation) | `300` |
 | `DEANONYMIZE_IMAGE_PATHS` | `1` writes file paths into the CSV result files instead of anonymous identifiers: image paths relative to the image folder, and video paths as the video evaluation finds them | anonymization on |
 | `ANON_ID_MAP_FILEPATH` | File that stores the mapping from file paths to anonymous identifiers, read before a run and updated after it | `OUTPUT_DIR/file_to_id_map/anon_id_map.json` |
 

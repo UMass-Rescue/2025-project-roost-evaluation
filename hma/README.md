@@ -236,9 +236,8 @@ compute embeddings that differ in floating-point rounding.
   version that CI and the evaluation image use. On Python 3.14, the pinned numpy 2.2.6 can
   overwrite an array that a calculation still uses when the array holds 256 KiB or more (32,768 or
   more 64-bit values); results are then wrong without an error, or the run stops. The pins hold
-  numpy at 2.2.6 because `opencv-python-headless` 4.12 requires numpy below 2.3;
-  [#54](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/54) tracks that
-  OpenCV limit.
+  numpy at 2.2.6 because `opencv-python-headless` 4.12 requires numpy below 2.3, and OpenCV is held
+  below 4.13 for the video evaluation ([video/README.md](video/README.md#dependencies)).
   [requirements.txt](../requirements.txt) lists the direct dependencies and the version ranges they
   must stay in. CI fails when the packages installed in the evaluation image differ from those
   listed in constraints.txt.

@@ -35,12 +35,9 @@ database, or refuses to clear it because `POSTGRES_HOST` is not a local host
 or add a frame, or look up a video; and when HMA's lookups do not find the frames within 180
 seconds.
 
-Run the video evaluation through the `make` targets only on videos from a known source that no
-untrusted party could have altered, such as the series dataset or videos that the operator
-produced; the video decoder is an older release ([Dependencies](#dependencies)). Videos uploaded by
-the users of a platform do not meet this condition. Evaluate them with the `docker compose run`
-commands, which limit what a crafted video file can reach to the evaluation container, the
-repository folder mounted in it and the services on its Docker network.
+The video decoder is an older release ([Dependencies](#dependencies)). Evaluate videos from a
+source that is not trusted, such as videos uploaded by the users of a platform, on a machine or
+user account that holds no data or credentials beyond those that the evaluation needs.
 
 ```bash
 make video-smoke-test         # the smoke test, on generated clips: see "Smoke test" below

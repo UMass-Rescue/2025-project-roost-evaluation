@@ -134,10 +134,11 @@ kept. A video with nothing usable returns no frames and `report.no_usable_frames
 the caller can tell the user.
 
 Try the sampling on a video. A 3 s clip with no cut gives three groups of candidate frames, one per
-second, and `VIDEO_CANDIDATE_WINDOW_SECONDS=0` leaves just their midpoints, at 0.5 s, 1.5 s and 2.5 s:
+second, and `VIDEO_CANDIDATE_WINDOW_SECONDS=0` leaves just their midpoints, at 0.5 s, 1.5 s and 2.5 s.
+The command uses the virtual environment that `make create-env` creates:
 
 ```bash
-PYTHONPATH=. python - <<'EOF'
+PYTHONPATH=. .venv/bin/python - <<'EOF'
 from hma.video.frames import sample_frame_groups
 
 for group in sample_frame_groups("path/to/video.mp4"):

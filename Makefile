@@ -1,4 +1,4 @@
-.PHONY: create-env activate-env lint unit-test smoke-test run-evaluation fetch-video-dataset video-smoke-test run-video-evaluation
+.PHONY: create-env activate-env lint unit-test smoke-test run-evaluation fetch-video-dataset video-smoke-test run-video-evaluation update-pins
 
 PYTHON ?= python3
 VENV_DIR ?= .venv
@@ -11,8 +11,8 @@ HMA_PORT ?= 5005
 create-env:
 	$(PYTHON) -m venv $(VENV_DIR)
 	$(PIP) install --upgrade pip
-	$(PIP) install -r requirements.txt
-	$(PIP) install --no-deps -r requirements-scenedetect.txt
+	$(PIP) install -r requirements.txt -c constraints.txt
+	$(PIP) install --no-deps -r requirements-scenedetect.txt -c constraints.txt
 
 activate-env: create-env
 	@echo "Environment ready in $(VENV_DIR)."
@@ -50,3 +50,16 @@ video-smoke-test: activate-env
 run-video-evaluation: activate-env
 	@echo "Running video evaluation locally against HMA at $(HMA_HOST):$(HMA_PORT)..."
 	PYTHONPATH=. OUTPUT_DIR=$(OUTPUT_DIR) HMA_HOST=$(HMA_HOST) HMA_PORT=$(HMA_PORT) POSTGRES_HOST=localhost POSTGRES_PORT=55432 $(PY) hma/video/evaluate.py
+
+# Rebuild both images without their constraints and write the versions they install; see "Pinned dependencies" in hma/README.md.
+# The local version label (+cpu) is dropped, so every PYTORCH_CUDA variant installs the same release.
+define write-pins
+	docker build --no-cache --build-arg PIP_CONSTRAINT= -f $(1) -t roost-unpinned .
+	{ sed -n '/^#/p' $(2); docker run --rm roost-unpinned pip freeze | grep '==' | sed 's/+[a-z0-9.]*$$//'; } > $(2).new
+	grep -q '^[^#].*==' $(2).new && mv $(2).new $(2)
+	docker image rm roost-unpinned
+endef
+
+update-pins:
+	$(call write-pins,Dockerfile,constraints.txt)
+	$(call write-pins,hma/Dockerfile.hma,hma/constraints-hma.txt)

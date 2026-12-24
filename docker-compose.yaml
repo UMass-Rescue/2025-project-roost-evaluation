@@ -5,8 +5,7 @@
 # Repo: https://github.com/UMass-Rescue/sentinel-api
 # Commit: 335c8388a85b95ab6558819921feb3f079de4274
 #
-# Default: CPU. For GPU: uncomment deploy below and build with:
-#   PYTORCH_CUDA=cu128 docker compose build --no-cache
+# Default: CPU. For GPU: uncomment deploy below and build with PYTORCH_CUDA set (see hma/GPU_SETUP.md).
 x-hma-build: &hma-build
   context: .
   dockerfile: hma/Dockerfile.hma
@@ -14,7 +13,7 @@ x-hma-build: &hma-build
     # Passed only when set in the environment or .env; otherwise hma/Dockerfile.hma's default applies.
     THREATEXCHANGE_COMMIT:
     TX_EXTENSION_CLIP_COMMIT:
-    PYTORCH_CUDA: ${PYTORCH_CUDA:-cpu}  # GPU: PYTORCH_CUDA=cu128 (match nvidia-smi)
+    PYTORCH_CUDA: ${PYTORCH_CUDA:-cpu}  # GPU: see hma/GPU_SETUP.md
 
 x-postgres-variables: &postgres-variables
   POSTGRES_USER: postgres
@@ -28,7 +27,7 @@ x-omm-variables: &omm-variables
 
 services:
   hma-postgresql:
-    image: postgres:17-alpine
+    image: postgres:17.11-alpine
     restart: unless-stopped
     volumes:
       - hma-postgres-data:/var/lib/postgresql/data

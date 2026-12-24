@@ -68,9 +68,11 @@ commands that reproduce it, and exits non-zero if a check fails. Expect
 
 ## Dependencies
 
-- `opencv-python-headless` is pinned below 4.13 in [requirements.txt](../../requirements.txt):
-  PySceneDetect 0.7.3 crashes on OpenCV 4.14 and 5.0 (the video position is NaN at the end
-  of the stream), and 4.12 works.
+- `opencv-python-headless` is limited to versions below 4.13 in
+  [requirements.txt](../../requirements.txt), because PySceneDetect 0.7.3 crashes on OpenCV 4.14 and
+  5.0 (the video position is NaN at the end of the stream), and 4.12 works.
+  [constraints.txt](../../constraints.txt) fixes the exact version
+  ([Pinned dependencies](../README.md#pinned-dependencies)).
 - PySceneDetect itself is installed with `--no-deps` from
   [requirements-scenedetect.txt](../../requirements-scenedetect.txt), because it declares the
   non-headless `opencv-python`, which needs GUI libraries the evaluation image does not have.

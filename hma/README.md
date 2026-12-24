@@ -214,6 +214,70 @@ output with timestamps, including real file paths.
 - **Configuration file:** [omm_config.py](omm_config.py), which enables the CLIP extension. It is
   copied into the HMA image at build time.
 
+### Pinned dependencies
+
+The evaluation image and the HMA image install their Python packages at exact versions, with the
+exceptions listed at the end of this section, so two builds of the same commit, for the same platform
+and `PYTORCH_CUDA` value, install the same versions of these packages. The current pins install
+identical versions on linux/amd64 and linux/arm64; `make update-pins` records the versions for the
+platform of the machine that runs it. Builds for different platforms or `PYTORCH_CUDA` values can
+compute embeddings that differ in floating-point rounding.
+
+- [constraints.txt](../constraints.txt) holds the versions of the evaluation image, and of the local
+  environment that `make create-env` creates. CI runs Python 3.13; the installation and the unit
+  tests were also run on Python 3.12 and 3.14. Python 3.11 and earlier are not supported, because
+  scipy 1.18 and contourpy 1.4 require Python 3.12 or later.
+  [requirements.txt](../requirements.txt) lists the direct dependencies and the version ranges they
+  must stay in. `opencv-python-headless` 4.12 requires numpy below 2.3, and those numpy releases
+  publish no wheels for Python 3.14, so on Python 3.14 pip compiles numpy from source; this requires
+  a C and C++ compiler and the Python development headers (on macOS, the Xcode Command Line Tools)
+  and takes approximately 40 seconds on an Apple M2 Max.
+  [#54](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/54) tracks the OpenCV
+  limit; lifting it removes the source build. CI fails when the packages installed in the evaluation image differ from those
+  listed in constraints.txt.
+- [constraints-hma.txt](constraints-hma.txt) holds the versions of the HMA image, other than
+  OpenMediaMatch and the CLIP extension, which are built from their pinned commits. torch and
+  torchvision are pinned without a CUDA label, so the CPU build and each GPU build
+  ([GPU_SETUP.md](GPU_SETUP.md)) install the same release; that torch release pins the CUDA
+  libraries of a GPU build.
+- The base images are pinned to exact Python and PostgreSQL releases in
+  [Dockerfile](../Dockerfile), [Dockerfile.hma](Dockerfile.hma) and
+  [docker-compose.yaml](../docker-compose.yaml).
+- The development tools `pytest` and `ruff` are pinned in the `requirements-dev.txt` files; their own
+  dependencies are not.
+
+Updating the pins requires Docker and network access: `make update-pins` builds both images
+without the Docker cache, and the HMA build downloads PyTorch. First change a version range in
+`requirements.txt` or a commit in `Dockerfile.hma` where needed, then run:
+
+```bash
+make update-pins                                        # rewrites both files from images built without them
+docker compose build evaluation hma-app hma-migrations  # builds the images from the new pins
+```
+
+Rerun the image, video and Sentinel evaluations and compare their results with those of the
+previous pins before committing the new files. When the torch version changes, update the
+`PYTORCH_CUDA` tables in [GPU_SETUP.md](GPU_SETUP.md) to the CUDA variants that the new release
+provides. A failed `make update-pins` keeps the existing files, leaves its output in a `.txt.new`
+file that git ignores, and can leave the `roost-unpinned` image, which
+`docker image rm roost-unpinned` removes.
+
+The following inputs are not pinned by this repository:
+
+- The Sentinel image is built from a pinned commit of sentinel-api, which does not yet pin its own
+  dependencies ([sentinel-api#8](https://github.com/UMass-Rescue/sentinel-api/issues/8)).
+- The CLIP model weights are downloaded by name when HMA first computes an embedding.
+- The build tools (for example `setuptools`) that compile `pdqhash`, `psycopg2` and
+  `weighted-levenshtein` from source in the HMA image are not pinned. `pdqhash`, `psycopg2` and
+  `weighted-levenshtein` do not compute the CLIP embeddings.
+- The Debian packages that the Dockerfiles install with `apt-get` are not pinned, and the
+  publishers of the base images update the operating-system layers under the same tags with
+  security fixes.
+- A GPU build also installs `triton`, `cuda-bindings`, `cuda-pathfinder` and `pyelftools`, which
+  torch requires only within version ranges.
+- pip is not pinned: the images use the version in their base image, and `make create-env` upgrades
+  it to the newest release.
+
 ### Signal types
 
 [omm_config.py](omm_config.py) selects the signal types HMA computes. As built, HMA computes only

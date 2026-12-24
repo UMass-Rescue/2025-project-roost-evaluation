@@ -1,7 +1,7 @@
 # Dockerfile to build HMA from pinned commits of ThreatExchange and tx-extension-clip
 # (the defaults of THREATEXCHANGE_COMMIT and TX_EXTENSION_CLIP_COMMIT below)
 
-FROM python:3.11-trixie as builder
+FROM python:3.11.18-trixie as builder
 
 # ThreatExchange commit compatible with hma.patch
 ARG THREATEXCHANGE_COMMIT=aff3f3b8
@@ -23,7 +23,7 @@ RUN git clone https://github.com/facebook/ThreatExchange.git . && \
     rm -rf .git /tmp/hma.patch
 
 # Build stage - build HMA from the cloned source
-FROM python:3.11-trixie
+FROM python:3.11.18-trixie
 
 # Ensure Python logs are sent to stdout/stderr immediately without buffering
 ENV PYTHONUNBUFFERED=1
@@ -39,7 +39,11 @@ RUN apt-get update && apt-get install -y \
 # Copy the HMA source from the builder
 COPY --from=builder /threatexchange/hasher-matcher-actioner/pyproject.toml ./
 
-# PyTorch: default cpu. GPU: PYTORCH_CUDA=cu128|cu126|cu124|cu118 (match nvidia-smi)
+# Every pip install below takes its versions from constraints-hma.txt; `make update-pins` builds with PIP_CONSTRAINT empty
+COPY hma/constraints-hma.txt /tmp/constraints-hma.txt
+ARG PIP_CONSTRAINT=/tmp/constraints-hma.txt
+
+# PyTorch: default cpu. GPU: set PYTORCH_CUDA, see hma/GPU_SETUP.md
 ARG PYTORCH_CUDA=cpu
 RUN pip install torch torchvision --index-url https://download.pytorch.org/whl/${PYTORCH_CUDA}
 

@@ -6,6 +6,8 @@ hma/image/tests/__pycache__/*
 .vscode/*
 .venv/*
 .env
+# Left behind when `make update-pins` fails
+*.txt.new
 
 # Private/sensitive datasets (e.g. the grooming-conversations dataset) are
 # never committed to this repo. See sentinel/README.md.

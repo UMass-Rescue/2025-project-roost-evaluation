@@ -1,5 +1,6 @@
 # Correctness-focused rules only (pyflakes plus the pycodestyle error subset).
-target-version = "py310"
+# The lowest Python that runs code from this repository: the HMA image runs hma/omm_config.py on 3.11.
+target-version = "py311"
 extend-exclude = ["results", "sentinel/dataset", "hma/video/resources/video-series-dataset"]
 
 [lint]

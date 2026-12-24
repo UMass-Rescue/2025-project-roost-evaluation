@@ -64,6 +64,10 @@ green. PRs use `.github/pull_request_template.md`.
 
 - stdlib only for data handling (`csv`, `pathlib.Path`, `dataclasses`) — no
   `pandas`.
+- The Python packages that the `evaluation` and HMA images install from
+  package indexes are pinned in `constraints.txt` and
+  `hma/constraints-hma.txt`; regenerate them with `make update-pins`, never
+  by hand.
 - Configuration via env vars (`SIGNAL_TYPE`, `EVAL_MODE`, `OUTPUT_DIR`,
   per-service host/port vars), not hardcoded values.
 - External services (HMA/ThreatExchange, Sentinel API) are built via

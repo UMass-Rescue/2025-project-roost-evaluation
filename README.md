@@ -63,8 +63,10 @@ several photographs of the same person, or consecutive clips of one video.
 
 - Docker with Docker Compose v2
 - Git
-- Python 3.10 or later, only for the `make` targets, which run on the host in a local virtual
-  environment (`.venv/`)
+- Python 3.12, 3.13 or 3.14, only for the `make` targets, which run on the host in a local virtual
+  environment (`.venv/`). On Python 3.14, `make create-env` compiles numpy from source, which
+  requires a C and C++ compiler and the Python development headers
+  ([Pinned dependencies](hma/README.md#pinned-dependencies)).
 - Optional: an NVIDIA GPU for faster hashing; [hma/GPU_SETUP.md](hma/GPU_SETUP.md) describes the
   setup. The default is CPU.
 
@@ -192,6 +194,7 @@ the services on their published ports (HMA on `localhost:5005`, PostgreSQL on `l
 | `make video-smoke-test` | Runs the video evaluation on 12 generated clips. |
 | `make fetch-video-dataset` | Downloads the video dataset at a pinned commit. |
 | `make run-video-evaluation` | Runs the full video evaluation. |
+| `make update-pins` | Regenerates the pinned Python package versions of the evaluation and HMA images; requires Docker ([Pinned dependencies](hma/README.md#pinned-dependencies)). |
 
 `EVAL_MODE` selects `smoke` (the default) or `test` for the image and Sentinel evaluations; the
 video evaluation has a separate smoke-test script. `OUTPUT_DIR` selects the output folder of every

@@ -14,7 +14,7 @@ Do these in order:
 
 1. **Prerequisites** – `nvidia-smi` works, nvidia-container-toolkit installed (see below).
 
-2. **docker-compose.yaml** – Uncomment the `deploy` block under `hma-app` (lines 72–78):
+2. **docker-compose.yaml** – Uncomment the `deploy` block under `hma-app`:
    ```yaml
    deploy:
      resources:
@@ -29,12 +29,10 @@ Do these in order:
 
    | CUDA | PYTORCH_CUDA |
    |------|--------------|
-   | 12.8+ | cu128 |
-   | 12.6–12.7 | cu126 |
-   | 12.4–12.5 | cu124 |
-   | 11.x | cu118 |
+   | 13.4+ | cu134 |
+   | 13.2–13.3 | cu132 |
    ```bash
-   PYTORCH_CUDA=cu128 docker compose build --no-cache hma-app hma-migrations
+   PYTORCH_CUDA=cu132 docker compose build --no-cache hma-app hma-migrations
    docker compose up -d
    ```
 
@@ -81,13 +79,16 @@ Run `nvidia-smi` and check **CUDA Version** (top-right). Set `PYTORCH_CUDA` when
 
 | CUDA | PYTORCH_CUDA |
 |------|--------------|
-| 12.8+ | cu128 |
-| 12.6–12.7 | cu126 |
-| 12.4–12.5 | cu124 |
-| 11.x | cu118 |
+| 13.4+ | cu134 |
+| 13.2–13.3 | cu132 |
+
+The HMA image pins PyTorch 2.16.0 ([Pinned dependencies](README.md#pinned-dependencies)), which has no
+build for CUDA versions below 13.2. A driver that reports a lower CUDA version must be updated before the
+HMA image can use the GPU. Drivers that report CUDA 13.5 or later use cu134, because the cu135 index installs a
+torchvision built for CUDA 13.4.
 
 ```bash
-PYTORCH_CUDA=cu128 docker compose build --no-cache   # use cu124 etc. to match your GPU
+PYTORCH_CUDA=cu132 docker compose build --no-cache   # use cu134 for CUDA 13.4 and later
 ```
 
 ## Build and Run (GPU)
@@ -96,7 +97,7 @@ After completing "Switch from CPU to GPU" above:
 
 ```bash
 docker network create shared-hma-network
-PYTORCH_CUDA=cu128 docker compose build --no-cache   # match your nvidia-smi
+PYTORCH_CUDA=cu132 docker compose build --no-cache   # match your nvidia-smi
 docker compose up -d
 ```
 

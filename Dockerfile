@@ -1,4 +1,4 @@
-FROM python:3.10-slim
+FROM python:3.13.18-slim
 
 RUN apt-get update && apt-get install -y iputils-ping && rm -rf /var/lib/apt/lists/*
 
@@ -6,7 +6,9 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /build
 
-COPY requirements.txt /build/
+# Every pip install below takes its versions from constraints.txt; `make update-pins` builds with PIP_CONSTRAINT empty
+COPY requirements.txt constraints.txt /build/
+ARG PIP_CONSTRAINT=/build/constraints.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # PySceneDetect without its non-headless OpenCV dependency, see requirements-scenedetect.txt

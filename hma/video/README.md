@@ -29,9 +29,11 @@ flowchart LR
 
 Start HMA first ([Start the services](../../README.md#start-the-services) in the root README). Each run **resets HMA's
 database**, as the image evaluation does, so it replaces whatever other evaluations left in it.
-HMA is reached over plain HTTP and receives the frames as images, and Docker Compose publishes its
-port on every network interface of the host, so start it only on a trusted network
-([Prerequisites](../../README.md#prerequisites)).
+A run stops with a line that begins with `✗` and exits with status 1 when it cannot clear the
+database, or refuses to clear it because `POSTGRES_HOST` is not a local host
+([Environment variables](../README.md#environment-variables)); when it cannot set up the bank, hash
+or add a frame, or look up a video; and when HMA's lookups do not find the frames within 180
+seconds.
 
 ```bash
 make video-smoke-test         # the smoke test, on generated clips: see "Smoke test" below

@@ -6,6 +6,7 @@ report mAP and precision/recall; see hma/video/docs/EVALUATION_DESCRIPTION.md fo
 """
 
 import os
+import sys
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import Mapping, Sequence
 
 from hma.hma_client import HMAClient
-from hma.logging_utils import _log_info, _log_warning, get_log_file, setup_logging
+from hma.logging_utils import _log_info, _log_warning, get_log_file, report_failure, setup_logging
 from hma.metrics.common import classify_pairs_by_series
 from hma.metrics.distance_distribution import compute_distance_distribution_from_labeled
 from hma.metrics.map import compute_map_from_rankings
@@ -201,7 +202,8 @@ def run(video_dir: Path, bank_name: str, config: EvaluationConfig) -> dict:
     """Index the videos of video_dir in a fresh bank and evaluate them, writing the results.
 
     Resets the HMA database first, as the image evaluation does. Returns the results folder and
-    how many videos and frames were indexed.
+    how many videos and frames were indexed. Raises RuntimeError when HMA fails a step, and
+    TimeoutError when the frames do not become searchable.
     """
     videos = get_video_files(video_dir)
     series = find_video_series(video_dir)
@@ -236,11 +238,16 @@ def main():
     setup_logging("test")
     os.environ["TEST_RUN_TIMESTAMP"] = datetime.now().strftime("%Y%m%d_%H%M%S")
     print("Running video evaluation...")
-    summary = run(
-        Path(os.environ.get("VIDEO_INPUT_DIR", str(video_input_dir))),
-        os.getenv("BANK_NAME", "VIDEO_TEST_BANK"),
-        EvaluationConfig.from_env(),
-    )
+    try:
+        summary = run(
+            Path(os.environ.get("VIDEO_INPUT_DIR", str(video_input_dir))),
+            os.getenv("BANK_NAME", "VIDEO_TEST_BANK"),
+            EvaluationConfig.from_env(),
+        )
+    except (RuntimeError, TimeoutError) as e:
+        report_failure(str(e))
+        print(f"Logs: {get_log_file()}")
+        sys.exit(1)
     elapsed = int(time.time() - start_time)
     print(f"✓ Video evaluation completed in {elapsed // 60}m {elapsed % 60}s. Results: {summary['results_dir']}. Logs: {get_log_file()}")
 

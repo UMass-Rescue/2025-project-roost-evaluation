@@ -236,9 +236,12 @@ class _RecordingEvaluator:
 
     calls = []
     bank_ok = True
+    reset_error = None
 
     def cleanup_test_environment(self):
         self.calls.append("cleanup")
+        if self.reset_error:
+            raise RuntimeError(self.reset_error)
 
     def setup_bank(self, bank_name):
         self.calls.append("setup_bank")
@@ -249,7 +252,9 @@ class _RecordingEvaluator:
 def recording(monkeypatch):
     from hma.image import evaluate
 
-    _RecordingEvaluator.calls, _RecordingEvaluator.bank_ok = [], True
+    _RecordingEvaluator.calls = []
+    monkeypatch.setattr(_RecordingEvaluator, "bank_ok", True)
+    monkeypatch.setattr(_RecordingEvaluator, "reset_error", None)
     monkeypatch.setattr(evaluate, "Evaluator", _RecordingEvaluator)
     monkeypatch.setattr(evaluate, "upload_and_wait", lambda *args: pytest.fail("should not upload"))
     return evaluate
@@ -290,16 +295,22 @@ def test_a_run_without_series_writes_the_matches_and_skips_the_metrics(recording
 
 
 @pytest.mark.parametrize("eval_mode", ["smoke", "test"])
-def test_a_bank_that_cannot_be_created_stops_the_run(recording, image_folder, tmp_path, monkeypatch, capsys, eval_mode):
+@pytest.mark.parametrize("failure, value, message, calls", [
+    ("bank_ok", False, "✗ Could not set up bank", ["cleanup", "setup_bank"]),
+    ("reset_error", "Refusing to clear the database.", "✗ Refusing to clear the database", ["cleanup"]),
+])
+def test_a_failed_reset_or_bank_stops_the_run(
+    recording, image_folder, tmp_path, monkeypatch, capsys, eval_mode, failure, value, message, calls
+):
     labels = tmp_path / "labels.json"
     labels.write_text('{"A": ["a.jpg", "s/b.jpg"]}')
     monkeypatch.setenv("LABELS_PATH", str(labels))
     monkeypatch.setenv("EVAL_MODE", eval_mode)
-    _RecordingEvaluator.bank_ok = False
+    monkeypatch.setattr(_RecordingEvaluator, failure, value)
     with pytest.raises(SystemExit) as stopped:
         recording.main()
-    assert stopped.value.code == 1 and "✗ Could not set up bank" in capsys.readouterr().out
-    assert _RecordingEvaluator.calls == ["cleanup", "setup_bank"]
+    assert stopped.value.code == 1 and message in capsys.readouterr().out
+    assert _RecordingEvaluator.calls == calls
 
 
 def test_threshold_suite_sweeps_rounded_distances_from_zero(monkeypatch):

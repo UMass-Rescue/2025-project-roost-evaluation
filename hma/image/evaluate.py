@@ -8,7 +8,7 @@ from hma.image.series_labels_utils import get_image_files, image_dir, labels_pat
 from hma.metrics.common import missing_images, validate_series_metadata_exists
 from hma.series_labels_utils import relative_name
 from hma.logging_utils import get_logger, _log_warning  # noqa: F401 (re-exported to the tests and suites)
-from hma.logging_utils import setup_logging, get_log_file, _log_debug, _log_info, _log_error
+from hma.logging_utils import setup_logging, get_log_file, report_failure, _log_debug, _log_info
 from hma.hma_client import HMAClient, hma_request, match_url, wait_until_found
 from hma.results_utils import get_results_dir, load_content_id_mapping, save_content_id_mapping
 from datetime import datetime
@@ -70,16 +70,20 @@ NO_SERIES_MESSAGE = (
 )
 
 
-def report_failure(message: str, log_message: str = "") -> None:
-    """Print a failure line that begins with ✗ and log it (as log_message, when given) to the log file."""
-    print(f"✗ {message}")
-    _log_error(log_message or message, console=False)
-
-
 def stop_run(message: str) -> None:
     """Report a failure, then exit with status 1."""
     report_failure(message)
     sys.exit(1)
+
+
+def prepare_bank(evaluator: Evaluator, bank_name: str) -> None:
+    """Clear HMA's database and create bank_name; exits with status 1 when either step fails."""
+    try:
+        evaluator.cleanup_test_environment()
+    except RuntimeError as e:
+        stop_run(str(e))
+    if not evaluator.setup_bank(bank_name):
+        stop_run(f"Could not set up bank {bank_name} in HMA.")
 
 
 def upload_and_wait(evaluator: Evaluator, bank_name: str) -> list:
@@ -297,13 +301,11 @@ def run_all_tests():
         stop_run(f"Cannot use the labels: {e}")
     
     evaluator = Evaluator()
-    evaluator.cleanup_test_environment()
     
     # Setup bank and upload images for tests that need index (topk, threshold)
     BANK_NAME = os.getenv("BANK_NAME", "TEST_BANK_DATA")
     _log_info("Setting up bank and uploading images for test run...")
-    if not evaluator.setup_bank(BANK_NAME):
-        stop_run(f"Could not set up bank {BANK_NAME} in HMA.")
+    prepare_bank(evaluator, BANK_NAME)
     upload_and_wait(evaluator, BANK_NAME)
     
     test_files = [f for f in os.listdir(SUITES_DIR) if f.endswith("_test.py")]
@@ -371,11 +373,9 @@ def main():
         _log_info("[STARTUP] Creating fresh database for smoke test...")
         print("Running smoke test...")
         evaluator = Evaluator()
-        evaluator.cleanup_test_environment()
         
         BANK_NAME = os.getenv("BANK_NAME", "TEST_BANK_DATA")
-        if not evaluator.setup_bank(BANK_NAME):
-            stop_run(f"Could not set up bank {BANK_NAME} in HMA.")
+        prepare_bank(evaluator, BANK_NAME)
         files_to_send = upload_and_wait(evaluator, BANK_NAME)
         _log_info(f"Testing signal_type={SIGNAL_TYPE}")
         try:

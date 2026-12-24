@@ -103,9 +103,9 @@ found, which counts against the result. In Pairwise it is as far from every vide
 | `MAX_WORKERS` | Parallel lookups | `8` |
 
 The frame selection has its own variables, in [FRAME_SELECTION.md](FRAME_SELECTION.md). The HMA
-address and the time limits for HMA's answers (`HMA_HOST`, `HMA_PORT`, `HMA_TIMEOUT`,
-`HMA_HASH_TIMEOUT`) are shared with the image evaluation and listed in
-[hma/README.md](../../README.md#environment-variables).
+address, the time limits for HMA's answers and the database settings (`HMA_HOST`, `HMA_PORT`,
+`HMA_TIMEOUT`, `HMA_HASH_TIMEOUT`, the `POSTGRES_*` variables and `HMA_ALLOW_DB_RESET`) are shared
+with the image evaluation and listed in [hma/README.md](../../README.md#environment-variables).
 
 ## Indexing and matching
 

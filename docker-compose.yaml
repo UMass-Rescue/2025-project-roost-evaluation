@@ -32,7 +32,7 @@ services:
     volumes:
       - hma-postgres-data:/var/lib/postgresql/data
     ports:
-      - "55432:5432"
+      - "127.0.0.1:55432:5432"  # reachable from this machine only, as are the other published ports
     environment:
       <<: *postgres-variables
     healthcheck:
@@ -60,7 +60,7 @@ services:
     build: *hma-build
     restart: unless-stopped
     ports:
-      - "5005:5100"
+      - "127.0.0.1:5005:5100"
     environment:
       <<: *omm-variables
       # Uncomment to use exact/flat search instead of HNSW (approximate)
@@ -86,7 +86,7 @@ services:
       context: https://github.com/UMass-Rescue/sentinel-api.git#335c8388a85b95ab6558819921feb3f079de4274
     restart: unless-stopped
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     environment:
       # Server-side only, not a /score request param -- see sentinel/README.md.
       - SENTINEL_DEFAULT_MIN_SIZE_OF_SCORES=${SENTINEL_DEFAULT_MIN_SIZE_OF_SCORES:-5}

@@ -273,23 +273,50 @@ class TestMatching:
 
 
 class TestTestEnvironmentReset:
-    def test_create_fresh_database_keeps_content_ids_unique(self, client):
-        # A reused content ID could match a stale index entry and end wait_until_found too early
+    @pytest.fixture
+    def pg(self, monkeypatch):
+        monkeypatch.delenv("POSTGRES_HOST", raising=False)
+        monkeypatch.delenv("HMA_ALLOW_DB_RESET", raising=False)
         with patch("hma.hma_client.PSYCOPG2_AVAILABLE", True), patch("hma.hma_client.psycopg2", create=True) as pg:
             pg.connect.return_value.cursor.return_value.rowcount = 0
-            assert client.create_fresh_database() is True
+            yield pg
+
+    def test_create_fresh_database_keeps_content_ids_unique(self, client, pg):
+        # A reused content ID could match a stale index entry and end wait_until_found too early
+        client.create_fresh_database()
         statements = [c.args[0] for c in pg.connect.return_value.cursor.return_value.execute.call_args_list]
         assert any("bank_id_seq" in s for s in statements)
         assert not any("bank_content_id_seq" in s for s in statements)
 
     def test_create_fresh_database_needs_psycopg2(self, client):
-        with patch("hma.hma_client.PSYCOPG2_AVAILABLE", False):
-            assert client.create_fresh_database() is False
+        with patch("hma.hma_client.PSYCOPG2_AVAILABLE", False), pytest.raises(RuntimeError, match="psycopg2"):
+            client.create_fresh_database()
 
-    @pytest.mark.parametrize("cleared", [True, False])
-    def test_cleanup_reports_whether_the_database_was_cleared(self, client, cleared):
-        with patch.object(client, "create_fresh_database", return_value=cleared):
-            assert client.cleanup_test_environment() is cleared
+    @pytest.mark.parametrize("host", ["hma-postgresql", "localhost", "127.0.0.1", "::1", "LocalHost"])
+    def test_a_local_database_is_cleared(self, client, pg, monkeypatch, host):
+        monkeypatch.setenv("POSTGRES_HOST", host)
+        client.cleanup_test_environment()
+        assert pg.connect.call_args.kwargs["host"] == host
+
+    @pytest.mark.parametrize("allow", [None, "", "0", "true"])
+    def test_a_database_elsewhere_is_not_touched(self, client, pg, monkeypatch, allow):
+        monkeypatch.setenv("POSTGRES_HOST", "db.example.com")
+        if allow is not None:
+            monkeypatch.setenv("HMA_ALLOW_DB_RESET", allow)
+        with pytest.raises(RuntimeError, match="POSTGRES_HOST=db.example.com.*HMA_ALLOW_DB_RESET=1"):
+            client.cleanup_test_environment()
+        pg.connect.assert_not_called()
+
+    def test_hma_allow_db_reset_clears_a_database_elsewhere(self, client, pg, monkeypatch):
+        monkeypatch.setenv("POSTGRES_HOST", "db.example.com")
+        monkeypatch.setenv("HMA_ALLOW_DB_RESET", "1")
+        client.cleanup_test_environment()
+        assert pg.connect.call_args.kwargs["host"] == "db.example.com"
+
+    def test_a_failed_reset_raises_with_the_reason(self, client, pg):
+        pg.connect.side_effect = Exception("connection refused\n\tIs the server running?")
+        with pytest.raises(RuntimeError, match="at hma-postgresql:5432: connection refused Is the server running"):
+            client.cleanup_test_environment()
 
 
 class _Lookups:

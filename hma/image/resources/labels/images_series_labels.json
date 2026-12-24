@@ -13,21 +13,7 @@
         "bridge-5-flipx.jpg",
         "bridge-6-flipy.jpg",
         "bridge-7-flip-plus-1.jpg",
-        "bridge-8-flip-minus-1.jpg"
-    ],
-    "Christopher_Walken": [
-        "Christopher_Walken_0001.jpg",
-        "Christopher_Walken_0002.jpg",
-        "Christopher_Walken_0003.jpg",
-        "Christopher_Walken_0004.jpg"
-    ],
-    "Claire_Danes": [
-        "Claire_Danes_0001.jpg",
-        "Claire_Danes_0002.jpg",
-        "Claire_Danes_0003.jpg"
-    ],
-    "aaa": [
-        "aaa-orig.jpg",
+        "bridge-8-flip-minus-1.jpg",
         "blur-a-little.jpg",
         "blur-a-lot.jpg",
         "high-contrast.jpg",
@@ -39,5 +25,16 @@
         "square-128x128.jpg",
         "square-256x256.jpg",
         "square-512x512.jpg"
+    ],
+    "Christopher_Walken": [
+        "Christopher_Walken_0001.jpg",
+        "Christopher_Walken_0002.jpg",
+        "Christopher_Walken_0003.jpg",
+        "Christopher_Walken_0004.jpg"
+    ],
+    "Claire_Danes": [
+        "Claire_Danes_0001.jpg",
+        "Claire_Danes_0002.jpg",
+        "Claire_Danes_0003.jpg"
     ]
 }

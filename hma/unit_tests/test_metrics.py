@@ -133,6 +133,10 @@ class TestMapFromRankings:
         compute_map_from_rankings(SERIES, build_rankings(_pairwise_entries()), str(via_rankings))
         assert via_pairwise.read_text() == via_rankings.read_text()
 
+    def test_pairs_at_the_same_distance_are_ranked_by_name(self):
+        tied = [{"image1": "a1", "image2": "b1", "distance": 0.2}, {"image1": "a1", "image2": "a2", "distance": 0.2}]
+        assert build_rankings(tied)["a1"] == [("a2", 0.2), ("b1", 0.2)]
+
 
 class TestPrecisionRecallFromLabeled:
     def test_sweep_reaches_full_recall_and_counts_pairs(self, tmp_path):
@@ -208,6 +212,10 @@ class TestClosestMatches:
         stacked = {"a1": [{"bank_content_id": c, "distance": d} for c, d in
                           [("1", 0.0), ("1", 0.0), ("4", 0.3), ("2", 0.4), ("4", 0.35)]]}
         assert closest_matches(stacked, CONTENT_IDS) == {"a1": [("b1", 0.3), ("a2", 0.4)]}
+
+    def test_images_at_the_same_distance_are_ordered_by_name(self):
+        tied = {"a1": [{"bank_content_id": "4", "distance": 0.2}, {"bank_content_id": "2", "distance": 0.2}]}
+        assert closest_matches(tied, CONTENT_IDS) == {"a1": [("a2", 0.2), ("b1", 0.2)]}
 
     def test_skips_unknown_content_ids_and_applies_the_anon_map(self):
         results = {"7": [{"bank_content_id": "99", "distance": 0.1}, {"bank_content_id": "2", "distance": 0.2}]}

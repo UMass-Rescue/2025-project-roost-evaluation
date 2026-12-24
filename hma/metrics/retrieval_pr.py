@@ -83,7 +83,8 @@ def closest_matches(
 ) -> Dict[str, List[Tuple[str, float]]]:
     """Each query's matched images, closest first: each image once and never the query itself.
 
-    A top-k or threshold CSV repeats a match for every k or threshold that returned it.
+    A top-k or threshold CSV repeats a match for every k or threshold that returned it. Ties in distance are
+    ordered by image name.
     """
     ranked: Dict[str, List[Tuple[str, float]]] = {}
     for query_id, matches in results_by_query.items():
@@ -96,7 +97,7 @@ def closest_matches(
             image = normalize_path(path)
             if image != query and match["distance"] < closest.get(image, float("inf")):
                 closest[image] = match["distance"]
-        ranked[query] = sorted(closest.items(), key=lambda item: item[1])
+        ranked[query] = sorted(closest.items(), key=lambda item: (item[1], item[0]))
     return ranked
 
 

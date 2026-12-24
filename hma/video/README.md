@@ -47,7 +47,9 @@ docker compose run --rm evaluation python hma/video/evaluate.py
 
 Results are written to `results/evaluation_results/<timestamp>/` (`OUTPUT_DIR` changes the root)
 and the log to `results/test_run_logs/`. To point the evaluation at another folder of series
-folders, set `VIDEO_INPUT_DIR` to it (a series is a subfolder with at least two videos).
+folders, set `VIDEO_INPUT_DIR` to it (a series is a subfolder with at least two videos); in Docker,
+the folder lies inside the repository folder and is given under `/build`, for example
+`/build/data/my_videos` for a folder in `data/`, which Git excludes.
 
 ### Smoke test
 

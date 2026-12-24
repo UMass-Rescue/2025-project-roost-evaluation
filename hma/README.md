@@ -91,15 +91,15 @@ their distance among the distances between images of different series, so a samp
 images placed next to the series measures false matches. A pair of two such images is left out of
 the precision-recall file and the distance distribution, because no label relates them.
 
-For a folder `my_images/` in the repository root:
+For a folder `data/my_images/` in the repository (Git excludes `data/`):
 
 ```bash
-docker compose run --rm -e EVAL_MODE=test -e IMAGE_INPUT_DIR=/build/my_images evaluation
+docker compose run --rm -e EVAL_MODE=test -e IMAGE_INPUT_DIR=/build/data/my_images evaluation
 
 # The same folder with a labels file in it
 docker compose run --rm -e EVAL_MODE=test \
-  -e IMAGE_INPUT_DIR=/build/my_images \
-  -e LABELS_PATH=/build/my_images/labels.json \
+  -e IMAGE_INPUT_DIR=/build/data/my_images \
+  -e LABELS_PATH=/build/data/my_images/labels.json \
   evaluation
 ```
 

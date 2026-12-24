@@ -13,5 +13,9 @@ hma/image/tests/__pycache__/*
 # never committed to this repo. See sentinel/README.md.
 sentinel/dataset/
 
+# Data to evaluate that is not part of the repository, such as an organization's own images,
+# videos or conversations. See "Run on other data and choose thresholds" in README.md.
+/data/
+
 # The video series dataset is fetched, not committed. See hma/video/README.md.
 hma/video/resources/video-series-dataset/

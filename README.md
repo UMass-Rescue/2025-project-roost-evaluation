@@ -134,8 +134,10 @@ evaluation at a labeled sample of that content:
 | Sentinel | `SENTINEL_DATASET_DIR`: a dataset with a `labeled_conversations.csv` manifest ([format](sentinel/README.md#the-dataset)). | `precision_recall_results.csv` | The `rare_class_affinity_score` at or above which a conversation is flagged |
 
 When an evaluation runs in Docker, the repository folder is mounted at `/build`: the input folders
-must lie inside the repository folder, and the settings must give their paths under `/build`, for
-example `/build/my_images`.
+must lie inside the repository folder, and the settings must give their paths under `/build`. Git
+excludes the `data/` folder of the repository, so input folders placed there, for example
+`data/my_images/` with the setting `IMAGE_INPUT_DIR=/build/data/my_images`, are not staged by
+`git add` and therefore not committed by mistake.
 
 Each precision-recall file lists, for every threshold, the counts of true positives, false
 positives and false negatives together with precision and recall. A stricter threshold (a smaller
@@ -208,7 +210,9 @@ API's interactive documentation at <http://localhost:8001/docs>.
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs `make lint`,
 `make unit-test` and a build of the `evaluation` image on every pull request and every push to
-`main`. The smoke tests require the running services and are not part of CI.
+`main`; the build job also checks that the image installs exactly the versions in
+[constraints.txt](constraints.txt). The smoke tests require the running services and are not part
+of CI.
 
 ## Troubleshooting
 
@@ -231,6 +235,11 @@ docker network rm shared-hma-network       # remove the network
 
 Delete the `results/` folder to remove the evaluation outputs, and
 `hma/video/resources/video-series-dataset/` to remove the video dataset.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) describes how to report a problem, set up the repository, run
+the checks and propose a change.
 
 ## License
 

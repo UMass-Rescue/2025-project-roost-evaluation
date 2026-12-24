@@ -22,6 +22,8 @@ no updates were needed. Confirm that affected examples and commands are current.
 
 ### Checklist
 
+Tick an item only when it is true, and give each unticked item a one-line note.
+
 - [ ] The project launches successfully
 - [ ] I have created tests which fail without the change (if possible)
 - [ ] All new and existing tests are passing

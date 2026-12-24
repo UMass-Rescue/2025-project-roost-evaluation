@@ -70,8 +70,9 @@ series of three clips, the same files every time), runs the whole evaluation on 
 that every result file exists and that the first video returned for every query belongs to the
 query's series. It prints the commands that reproduce it, and exits with a nonzero status if a check
 fails. A passing run ends with `✓ Video smoke test passed: 12 videos, 24 frames`. The generated clips are in
-`results/video_smoke_samples/`, which can be deleted afterwards; to write them elsewhere run
-`python -m hma.video.sample_videos <folder>`.
+`results/video_smoke_samples/`, which can be deleted afterwards; to write them elsewhere, run
+`.venv/bin/python -m hma.video.sample_videos <folder>` from the repository folder, in the virtual
+environment that `make create-env` creates.
 
 ## Read more
 

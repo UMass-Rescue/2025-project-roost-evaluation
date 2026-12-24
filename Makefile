@@ -1,8 +1,7 @@
 .PHONY: check-python create-env activate-env lint unit-test smoke-test run-evaluation fetch-video-dataset video-smoke-test run-video-evaluation update-pins
 
-# The interpreter that creates .venv: the first of python3.13, python3.12 and python3 on the PATH. Python 3.14 is
-# not supported; see "Pinned dependencies" in hma/README.md.
-PYTHON ?= $(shell command -v python3.13 || command -v python3.12 || echo python3)
+# The interpreter that creates .venv; only Python 3.13 is supported (see "Pinned dependencies" in hma/README.md).
+PYTHON ?= python3.13
 VENV_DIR ?= .venv
 PY ?= $(VENV_DIR)/bin/python
 PIP ?= $(VENV_DIR)/bin/pip
@@ -10,17 +9,15 @@ OUTPUT_DIR ?= ./results
 HMA_HOST ?= localhost
 HMA_PORT ?= 5005
 
-# Stops unless PYTHON, and the Python of an existing .venv, are 3.12 or 3.13.
+# Stops unless the interpreter that the targets use, that of an existing .venv or else PYTHON, is Python 3.13.
 check-python:
-	@for p in "$(PYTHON)" $(wildcard $(PY)); do \
-		$$p -c 'import sys; v = sys.version_info[:2]; (3, 12) <= v <= (3, 13) or sys.exit("%s is Python %d.%d; the make targets need Python 3.12 or 3.13." % (sys.argv[1], *v))' "$$p" || { \
-			echo "Set PYTHON to a Python 3.12 or 3.13 interpreter, and remove or rename an existing $(VENV_DIR) created with another version. See \"Pinned dependencies\" in hma/README.md." >&2; \
-			exit 1; }; \
-	done
+	@"$(if $(wildcard $(PY)),$(PY),$(PYTHON))" -c 'import sys; v = sys.version_info[:2]; v == (3, 13) or sys.exit("%s is Python %d.%d; the make targets need Python 3.13." % (sys.executable, *v))' || { \
+		echo "Set PYTHON to a Python 3.13 interpreter, and remove or rename an existing $(VENV_DIR) created with another version. See \"Pinned dependencies\" in hma/README.md." >&2; \
+		exit 1; }
 
 # An existing .venv is kept, so that another interpreter never writes over it.
 create-env: check-python
-	[ -e $(PY) ] || $(PYTHON) -m venv $(VENV_DIR)
+	[ -e $(PY) ] || "$(PYTHON)" -m venv $(VENV_DIR)
 	$(PIP) install --upgrade pip
 	$(PIP) install -r requirements.txt -c constraints.txt
 	$(PIP) install --no-deps -r requirements-scenedetect.txt -c constraints.txt
@@ -31,7 +28,7 @@ activate-env: create-env
 	@echo "Or run commands via: $(PY) script.py"
 
 lint: check-python
-	[ -e $(PY) ] || $(PYTHON) -m venv $(VENV_DIR)
+	[ -e $(PY) ] || "$(PYTHON)" -m venv $(VENV_DIR)
 	$(PIP) install -q -r hma/requirements-dev.txt
 	$(VENV_DIR)/bin/ruff check .
 

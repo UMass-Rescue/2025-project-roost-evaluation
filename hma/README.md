@@ -232,15 +232,13 @@ platform of the machine that runs it. Builds for different platforms or `PYTORCH
 compute embeddings that differ in floating-point rounding.
 
 - [constraints.txt](../constraints.txt) holds the versions of the evaluation image, and of the local
-  environment that `make create-env` creates. CI runs Python 3.13; the installation and the unit
-  tests were also run on Python 3.12. Python 3.11 and earlier are not supported, because scipy 1.18
-  and contourpy 1.4 require Python 3.12 or later. Python 3.14 is not supported: numpy 2.2 on
-  Python 3.14 can overwrite an array that a calculation still uses, for arrays of 256 KiB or more
-  (32,768 or more 64-bit values), which makes results wrong or stops a run.
-  `opencv-python-headless` 4.12 requires numpy below 2.3;
-  [#54](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/54) tracks the OpenCV
-  limit. Raising that limit permits a later numpy release without this defect, after which Python
-  3.14 can be supported again.
+  environment that `make create-env` creates. The `make` targets support Python 3.13 only, the
+  version that CI and the evaluation image use. On Python 3.14, the pinned numpy 2.2.6 can
+  overwrite an array that a calculation still uses when the array holds 256 KiB or more (32,768 or
+  more 64-bit values); results are then wrong without an error, or the run stops. The pins hold
+  numpy at 2.2.6 because `opencv-python-headless` 4.12 requires numpy below 2.3;
+  [#54](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/54) tracks that
+  OpenCV limit.
   [requirements.txt](../requirements.txt) lists the direct dependencies and the version ranges they
   must stay in. CI fails when the packages installed in the evaluation image differ from those
   listed in constraints.txt.

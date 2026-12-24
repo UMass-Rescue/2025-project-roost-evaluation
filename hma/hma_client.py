@@ -422,7 +422,7 @@ class HMAClient:
         """Ensure the bank exists, create if not."""
         if not self.bank_exists(bank_name):
             if not self.create_bank(bank_name):
-                _log_error(f"Failed to create bank {bank_name}. Exiting.")
+                _log_error(f"Failed to create bank {bank_name}.", console=False)  # the caller reports it
                 return False
         return True
 

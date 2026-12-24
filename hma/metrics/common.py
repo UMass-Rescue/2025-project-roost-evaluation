@@ -240,9 +240,9 @@ def validate_series_metadata_exists(labels_path: str) -> Dict[str, Set[str]]:
     if not series_to_images:
         raise ValueError(f"Series metadata is empty: {labels_path}")
     
-    invalid = [f"{s} ({len(imgs)} images)" for s, imgs in series_to_images.items() if len(imgs) < 2]
+    invalid = [f"{s} has {len(imgs)}" for s, imgs in series_to_images.items() if len(imgs) < 2]
     if invalid:
-        raise ValueError(f"Series must have ≥2 images: {', '.join(invalid)}")
+        raise ValueError(f"Each series needs at least two images: {', '.join(invalid)}")
     
     print(f"✓ Series metadata validated: {len(series_to_images)} series found")
     return series_to_images

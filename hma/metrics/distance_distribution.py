@@ -68,10 +68,6 @@ def compute_distance_distribution_from_labeled(
     """
     same_distances = [distance for distance, is_same in labeled if is_same]
     diff_distances = [distance for distance, is_same in labeled if not is_same]
-
-    print(f"Same-series pairs: {len(same_distances)}")
-    print(f"Different-series pairs: {len(diff_distances)}")
-
     plot_distance_distributions(same_distances, diff_distances, output_plot, signal_type)
     return same_distances, diff_distances
 
@@ -82,14 +78,14 @@ def compute_distance_distribution(
     output_plot: str,
     signal_type: str = "",
     anon_map_path: Optional[str] = None
-) -> None:
-    """Compute and plot distance distributions from pairwise results."""
+) -> Tuple[List[float], List[float]]:
+    """Plot the distance distributions from pairwise results; returns the same- and different-series distances."""
     series_to_images, entries, id_to_path = load_and_validate_data(
         labels_path, pairwise_path, anon_map_path
     )
     
     labeled = classify_pairwise_by_series(series_to_images, entries, id_to_path)
-    compute_distance_distribution_from_labeled(labeled, output_plot, signal_type)
+    return compute_distance_distribution_from_labeled(labeled, output_plot, signal_type)
 
 
 def main():
@@ -118,13 +114,15 @@ def main():
     )
     args = parser.parse_args()
     
-    compute_distance_distribution(
+    same, diff = compute_distance_distribution(
         args.labels,
         args.pairwise,
         args.output_plot,
         args.signal_type,
         args.anon_map
     )
+    print(f"Same-series pairs: {len(same)}")
+    print(f"Different-series pairs: {len(diff)}")
 
 
 if __name__ == "__main__":

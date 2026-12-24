@@ -51,7 +51,7 @@ before relying on them, and so that performance can be tracked across releases.
 | Evaluation | Dataset | How to obtain it |
 | --- | --- | --- |
 | Image | 30 test images in 4 series | Included in [hma/image/resources/](hma/image/resources/); [NOTICE](NOTICE) lists their sources. |
-| Video | [video-series-dataset](https://github.com/UMass-Rescue/video-series-dataset): 398 clips of 3 seconds in 100 series, cut from Meta's SA-V dataset | `make fetch-video-dataset` (approximately 550 MB). |
+| Video | [video-series-dataset](https://github.com/UMass-Rescue/video-series-dataset): 398 clips of 3 seconds in 100 series, cut from Meta's SA-V dataset | `make fetch-video-dataset` (a download of approximately 550 MB, which takes approximately 1.1 GB on disk, because Git keeps a second copy of the files in the dataset's `.git/` folder). |
 | Sentinel | Synthetic grooming conversations | Access is granted on request from the ROOST team ([roost.tools](https://roost.tools/)). Place the dataset folder inside `sentinel/dataset/`, or set `SENTINEL_DATASET_DIR` to the folder that contains its `labeled_conversations.csv`. |
 
 A *series* is a group of items that the service is expected to match with each other, for example
@@ -98,17 +98,16 @@ running when the services are ready.
 ```bash
 docker compose run --rm evaluation python hma/video/smoke_test.py  # video, on 12 generated clips
 docker compose run --rm -e BANK_NAME=SMOKE_TEST evaluation         # image
-docker compose run --rm evaluation python sentinel/evaluate.py     # Sentinel, with the dataset
-```
-
-Without the Sentinel dataset, the Sentinel smoke test runs against the placeholder fixture of the
-unit tests. This checks that the service creates banks and returns a score; the score has no
-meaning for evaluation.
-
-```bash
 docker compose run --rm -e SENTINEL_DATASET_DIR=/build/sentinel/tests/fixtures/fake_dataset \
-  evaluation python sentinel/evaluate.py
+  evaluation python sentinel/evaluate.py                           # Sentinel, on a placeholder dataset
 ```
+
+The Sentinel smoke test above runs against the placeholder dataset of the unit tests, because the
+Sentinel dataset is not part of the repository ([Datasets](#datasets)). It checks that the service
+creates banks and returns a score; the score has no meaning for evaluation. With the Sentinel
+dataset in place, the same check runs on it with
+`docker compose run --rm evaluation python sentinel/evaluate.py`
+([sentinel/README.md](sentinel/README.md#run-the-evaluation)).
 
 Each smoke test ends with a line that starts with `✓`, for example
 `✓ Video smoke test passed: 12 videos, 24 frames`. The image and video evaluations write results to
@@ -235,8 +234,13 @@ docker compose logs | grep -i error        # errors from all services
 ```bash
 docker compose down                        # stop the services
 docker compose down -v                     # also delete the HMA database and the Sentinel volume
+docker compose down -v --rmi local         # also delete the images built for these services
 docker network rm shared-hma-network       # remove the network
 ```
+
+The HMA image alone takes approximately 2.8 GB of disk space with the default CPU build on an Apple
+M2 Max. `--rmi local` keeps the PostgreSQL image, which Docker
+Compose downloads rather than builds.
 
 Delete the `results/` folder to remove the evaluation outputs, and
 `hma/video/resources/video-series-dataset/` to remove the video dataset.

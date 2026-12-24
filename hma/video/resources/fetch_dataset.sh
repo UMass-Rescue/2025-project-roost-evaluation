@@ -6,7 +6,8 @@
 # The default destination is hma/video/resources/video-series-dataset (ignored by git), and the
 # evaluation reads its series/ folder. Running it again is harmless: a destination already at the
 # pinned commit is left alone. Anything else already at the destination is never touched, so move it
-# aside first. The download is about 550 MB.
+# aside first. The download is approximately 550 MB; with the copy that Git keeps in .git/, the
+# destination takes approximately 1.1 GB.
 set -euo pipefail
 
 REPO="https://github.com/UMass-Rescue/video-series-dataset.git"

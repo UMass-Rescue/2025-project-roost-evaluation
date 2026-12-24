@@ -71,10 +71,10 @@ NO_SERIES_MESSAGE = (
 )
 
 
-def report_failure(message: str) -> None:
-    """Print a failure line that begins with ✗ and log it."""
+def report_failure(message: str, log_message: str = "") -> None:
+    """Print a failure line that begins with ✗ and log it (as log_message, when given) to the log file."""
     print(f"✗ {message}")
-    _log_error(message)
+    _log_error(log_message or message, console=False)
 
 
 def stop_run(message: str) -> None:
@@ -104,8 +104,10 @@ def upload_and_wait(evaluator: Evaluator, bank_name: str) -> list:
         (hashed,) = evaluator.hash_local_content_batch([path], signal_type=SIGNAL_TYPE)
         if not isinstance(hashed, dict) or not hashed.get(SIGNAL_TYPE):
             raise RuntimeError(f"Could not hash {path} to check that HMA's index is searchable: {hashed}")
-        _log_info("Waiting until HMA's lookups find the uploaded images...")
         timeout = float(os.getenv("INDEX_WAIT_TIMEOUT") or 180)
+        waiting = f"Waiting up to {timeout:g} seconds until HMA's lookups find the uploaded images..."
+        print(waiting, flush=True)
+        _log_info(waiting)
         wait_until_found(evaluator, hashed[SIGNAL_TYPE], content_id, SIGNAL_TYPE, timeout)
     except (RuntimeError, TimeoutError) as e:
         stop_run(str(e))
@@ -192,8 +194,7 @@ def calculate_metrics(results_dir, labels_file: Path) -> bool:
             _log_info(f"Saved to: {map_output_csv}")
             print(f"    → {map_output_csv.name}")
         except Exception as e:
-            print(f"✗ {e}")
-            _log_error(f"Failed to compute MAP for {SIGNAL_TYPE}: {e}")
+            report_failure(str(e), f"Failed to compute MAP for {SIGNAL_TYPE}: {e}")
             ok = False
     
     # Precision and recall of the images HMA returned at each threshold: the setting a deployment chooses
@@ -222,8 +223,7 @@ def calculate_metrics(results_dir, labels_file: Path) -> bool:
         for row in rows:
             print(f"    {match_line(row)}")
     except Exception as e:
-        print(f"✗ {e}")
-        _log_error(f"Failed to compute Match precision-recall for {SIGNAL_TYPE}: {e}")
+        report_failure(str(e), f"Failed to compute Match precision-recall for {SIGNAL_TYPE}: {e}")
         ok = False
 
     # Compute classification Precision-Recall from pairwise - measures distance quality
@@ -246,8 +246,7 @@ def calculate_metrics(results_dir, labels_file: Path) -> bool:
         print(f"    → {pr_csv.name}")
         print(f"    → {pr_plot.name}")
     except Exception as e:
-        print(f"✗ {e}")
-        _log_error(f"Failed to compute classification PR for {SIGNAL_TYPE}: {e}")
+        report_failure(str(e), f"Failed to compute classification PR for {SIGNAL_TYPE}: {e}")
         ok = False
     
     # Generate distance distribution histograms
@@ -255,19 +254,18 @@ def calculate_metrics(results_dir, labels_file: Path) -> bool:
     try:
         _log_info(f"Generating distance distribution plot for {SIGNAL_TYPE}...")
         print(f"  Distance distribution for {SIGNAL_TYPE}...", end=" ", flush=True)
-        compute_distance_distribution(
+        same, diff = compute_distance_distribution(
             str(labels_file),
             str(pairwise_file),
             str(dist_output_plot),
             SIGNAL_TYPE,
             str(anon_map_path) if anon_map_path.exists() else None
         )
-        print("✓")
+        print(f"✓ ({len(same)} same-series and {len(diff)} different-series pairs)")
         _log_info(f"Saved plot: {dist_output_plot}")
         print(f"    → {dist_output_plot.name}")
     except Exception as e:
-        print(f"✗ {e}")
-        _log_error(f"Failed to generate distance distribution for {SIGNAL_TYPE}: {e}")
+        report_failure(str(e), f"Failed to generate distance distribution for {SIGNAL_TYPE}: {e}")
         ok = False
     return ok
 
@@ -283,13 +281,14 @@ def run_all_tests():
     os.environ["TEST_RUN_TIMESTAMP"] = timestamp
     _log_info(f"Test run timestamp: {timestamp}")
 
+    root = image_dir()
+    if not root.is_dir():
+        stop_run(f"The image folder {root} does not exist.")
     # Check the labels before anything is uploaded; the suites read them through LABELS_PATH
     try:
-        if not image_dir().is_dir():
-            raise ValueError(f"The image folder {image_dir()} does not exist.")
         labels_file = resolve_labels_path()
         if labels_file:
-            check_labels(labels_file, image_dir())
+            check_labels(labels_file, root)
             os.environ["LABELS_PATH"] = str(labels_file)
             _log_info(f"Labels file: {labels_file}")
         else:
@@ -336,7 +335,6 @@ def run_all_tests():
                 print()  # Newline after test completes
                 _log_info(f"Test {fname} completed successfully")
             else:
-                _log_error(f"Test {fname} has no main() function")
                 raise ValueError(f"Test {fname} has no main() function")
                 
         except Exception as e:

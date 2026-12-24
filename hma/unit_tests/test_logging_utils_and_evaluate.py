@@ -46,6 +46,18 @@ def test_setup_logging_writes_a_log_file(tmp_path, monkeypatch):
     assert "hello from the test" in log_file.read_text()
 
 
+def test_an_error_logged_without_console_goes_to_the_log_file_only(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("OUTPUT_DIR", str(tmp_path))
+    logging_utils.setup_logging("unit")
+    logging_utils._log_error("printed elsewhere", console=False)
+    logging_utils._log_error("shown on the console")
+    for handler in logging_utils.get_logger().handlers:
+        handler.flush()
+    console = capsys.readouterr().err
+    assert "printed elsewhere" not in console and "shown on the console" in console
+    assert "printed elsewhere" in logging_utils.get_log_file().read_text()
+
+
 def test_image_evaluate_still_exposes_what_the_suites_import():
     from hma.image.evaluate import Evaluator, get_logger, _log_debug, _log_info, _log_warning  # noqa: F401
 
@@ -205,7 +217,7 @@ def image_folder(tmp_path, monkeypatch):
 @pytest.mark.parametrize("labels, message", [
     ('{"A": ["a.jpg", "./s/b.jpg"]}', None),
     ('{"A": ["a.jpg", "gone.jpg"]}', "names images that are not in .*imgs \\(paths relative to that folder\\): gone.jpg"),
-    ('{"A": ["a.jpg"]}', "Series must have ≥2 images"),
+    ('{"A": ["a.jpg"]}', "Each series needs at least two images: A has 1"),
 ])
 def test_check_labels_needs_every_labeled_image_in_the_folder(image_folder, tmp_path, labels, message):
     from hma.image.evaluate import check_labels
@@ -245,7 +257,7 @@ def recording(monkeypatch):
 
 @pytest.mark.parametrize("folder, labels, message", [
     ("nowhere", None, "The image folder .*nowhere does not exist"),
-    ("imgs", '{"A": ["a.jpg", "gone.jpg"]}', ".*names images that are not in"),
+    ("imgs", '{"A": ["a.jpg", "gone.jpg"]}', "Cannot use the labels: .*names images that are not in"),
 ])
 def test_bad_labels_stop_the_run_before_hma_is_touched(
     recording, image_folder, tmp_path, monkeypatch, capsys, folder, labels, message
@@ -257,8 +269,10 @@ def test_bad_labels_stop_the_run_before_hma_is_touched(
     monkeypatch.setenv("IMAGE_INPUT_DIR", str(image_folder.parent / folder))
     with pytest.raises(SystemExit) as stopped:
         recording.run_all_tests()
-    out = capsys.readouterr().out
-    assert stopped.value.code == 1 and re.search(f"✗ Cannot use the labels: {message}", out)
+    captured = capsys.readouterr()
+    # Printed once: the log record of the failure goes to the log file only
+    assert stopped.value.code == 1 and len(re.findall(message, captured.out + captured.err)) == 1
+    assert re.search(f"✗ {message}", captured.out)
     assert _RecordingEvaluator.calls == []
 
 

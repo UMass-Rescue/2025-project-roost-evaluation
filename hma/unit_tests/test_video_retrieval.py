@@ -2,7 +2,8 @@
 
 import pytest
 
-from hma.video.retrieval import closest_pairs, distance_grid, rankings_at
+from hma.metrics.precision_recall import distance_grid
+from hma.video.retrieval import closest_pairs, rankings_at
 from video_testing import FRAMES
 
 

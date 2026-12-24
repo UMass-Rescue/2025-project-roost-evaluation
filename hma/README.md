@@ -62,12 +62,11 @@ from one of two places, or runs without series:
   uploads and queries the images and writes the pairwise, top-k and threshold
   [result files](#result-files), which record the images that each image matches and at which
   distance. It computes no metric, because every metric scores matches against the series, and exits
-  with status 0. A threshold can then be chosen by examining which images match at which distance.
-  The pairwise file records the exact distance of every pair of images. The threshold file records
-  the matches at the distances of the threshold sweep, which are 0.2 apart by default for
-  `clip_float`; `THRESHOLD_STEP=0.05` gives a finer sweep. With `DEANONYMIZE_IMAGE_PATHS=1` the result
-  files name the images, and `content_id_to_image_<signal_type>.json` names the images behind the matched
-  content IDs.
+  with status 0. A threshold can then be chosen by examining which images match at which distance:
+  `threshold_matches_<signal_type>.csv` lists each pair of images that HMA returned, with its
+  distance and the smallest threshold of the sweep that returned it, and the pairwise file records the
+  exact distance of every pair of images. With `DEANONYMIZE_IMAGE_PATHS=1` the result files name the
+  images instead of giving anonymous identifiers.
 
 An image outside every series subfolder, or one that the labels file does not name, belongs to no
 series but is uploaded and queried like the others. The mAP and the precision-recall file count a
@@ -134,16 +133,31 @@ A full evaluation (`EVAL_MODE=test`) writes its results to
 | `pairwise_<signal_type>_compare.csv` | The distance between every pair of images |
 | `topk_test_<signal_type>_results.csv` | The top-k matches of each image, for each k up to `MAX_K` |
 | `threshold_test_<signal_type>_results.csv` | The matches of each image at each threshold of the sweep |
+| `threshold_matches_<signal_type>.csv` | Each pair of images that a lookup of the threshold suite returned (the query image, the matched image, their distance and the smallest threshold that returned the pair), closest first |
 | `content_id_to_image_<signal_type>.json` | The mapping from HMA content IDs to images, named by their paths relative to the image folder |
 | `map_by_series_<signal_type>_results.csv` | Mean average precision (mAP) for each series at each k |
+| `match_precision_recall_<signal_type>_results.csv` | Precision, recall, F1, false-positive rate and the true-positive, false-positive and false-negative counts of the images HMA returned at each threshold of the threshold suite |
+| `match_precision_recall_<signal_type>_curve.png` | The precision-recall curve of the same thresholds |
 | `precision_recall_<signal_type>_results.csv` | Precision, recall and the true-positive, false-positive and false-negative counts at 200 distance thresholds spread over the observed distances |
 | `precision_recall_<signal_type>_curve.png` | The precision-recall curve |
 | `distance_distribution_<signal_type>.png` | Histograms of the distances between images of the same series and of different series |
 
-A run without series writes only the pairwise, top-k and threshold files and the content ID mapping.
-The mAP is computed from the top-k file and the content ID mapping. When the mapping is missing,
-unreadable or empty, the mAP line prints `✗ Cannot read the content ID mapping` or
-`✗ The content ID mapping ... is not a non-empty JSON object` and no mAP file is written. When any
+A run without series writes only the pairwise, top-k, threshold and matched-pair files and the
+content ID mapping.
+
+The Match precision-recall counts, at each threshold, every ordered pair of images (query, matched
+image) that HMA returned, other than the query itself. A pair of the same series is a true positive;
+a pair of different series, or of an image of a series and an image outside every series, is a false
+positive; a pair of two images outside every series is not counted. A pair of the same series that
+HMA did not return at the threshold is a false negative. The Match precision-recall measures HMA's
+own lookups at the setting that a deployment chooses, including the approximation of HMA's index.
+The pairwise precision-recall compares every pair of images directly, without HMA's index, so it
+measures the embeddings alone.
+
+The mAP is computed from the top-k file and the Match precision-recall from the threshold file, each
+with the content ID mapping. When the mapping is missing, unreadable or empty, the mAP and Match
+lines print `✗ Cannot read the content ID mapping` or
+`✗ The content ID mapping ... is not a non-empty JSON object` and neither file is written. When any
 metric file cannot be written, the run still writes the other metric files, then prints
 `✗ Not every metric file was written` and exits with status 1. A failure to create the bank in HMA
 also ends the run with status 1.
@@ -232,8 +246,8 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | `BANK_NAME` | Bank to create in HMA | `TEST_BANK_DATA` |
 | `SIGNAL_TYPE` | Signal used for matching: `clip_float`, or `clip` once enabled ([Signal types](#signal-types)) | `clip_float` |
 | `MAX_K` | Largest k of the top-k suite | The number of images in the largest series of the labels file, plus one for the query's own match (13 for the bundled images); 10 for a run without series |
-| `THRESHOLD_MAX` | Largest threshold of the threshold suite | `1.0` for `clip_float`, `100` for `clip` |
-| `THRESHOLD_STEP` | Step of the threshold suite | `0.2` for `clip_float`, `20` for `clip` |
+| `THRESHOLD_MAX` | Largest threshold of the threshold suite | `0.5` for `clip_float`, `100` for `clip` |
+| `THRESHOLD_STEP` | Step of the threshold suite | `0.05` for `clip_float`, `20` for `clip` |
 | `INDEX_WAIT_TIMEOUT` | Seconds to wait until HMA's lookups find the uploaded images before the run exits with status 1 | `180` |
 | `HMA_HOST`, `HMA_PORT` | HMA address. Docker Compose sets `hma-app` and `5100`; the `make` targets set `localhost` and `5005` | `host.docker.internal`, `5005` |
 | `DEANONYMIZE_IMAGE_PATHS` | `1` writes file paths into the CSV result files instead of anonymous identifiers: image paths relative to the image folder, and video paths as the video evaluation finds them | anonymization on |

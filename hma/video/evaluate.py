@@ -17,8 +17,14 @@ from hma.logging_utils import _log_info, _log_warning, get_log_file, setup_loggi
 from hma.metrics.common import classify_pairs_by_series
 from hma.metrics.distance_distribution import compute_distance_distribution_from_labeled
 from hma.metrics.map import compute_map_from_rankings
-from hma.metrics.precision_recall import compute_precision_recall_from_labeled, plot_pr, sweep_thresholds
-from hma.results_utils import get_results_dir, save_content_id_mapping, write_csv_rows, write_results
+from hma.metrics.precision_recall import (
+    compute_precision_recall_from_labeled,
+    distance_grid,
+    match_line,
+    sweep_thresholds,
+    write_match_results,
+)
+from hma.results_utils import get_results_dir, save_content_id_mapping, write_results
 from hma.video import retrieval
 from hma.video.env import env_value
 from hma.video.frame_index import VideoIndex, index_videos, lookup_frames, wait_until_searchable
@@ -46,7 +52,7 @@ class EvaluationConfig:
             raise ValueError("frame_distance must be positive")
         if self.max_workers < 1:
             raise ValueError("max_workers must be at least 1")
-        retrieval.distance_grid(self.distance_max, self.distance_step)  # validates both
+        distance_grid(self.distance_max, self.distance_step)  # validates both
 
     @classmethod
     def from_env(cls) -> "EvaluationConfig":
@@ -63,7 +69,7 @@ class EvaluationConfig:
     @property
     def distances(self) -> list[float]:
         """The frame distances the Match suite reports: the sweep, and the one of the ranking."""
-        return sorted({*retrieval.distance_grid(self.distance_max, self.distance_step), self.frame_distance})
+        return sorted({*distance_grid(self.distance_max, self.distance_step), self.frame_distance})
 
     @property
     def lookup_distance(self) -> float:
@@ -135,18 +141,11 @@ def _match_suite(data: _Data) -> None:
     pairs = retrieval.closest_pairs(data.matches, data.index.frames)
     rows = sweep_thresholds(classify_pairs_by_series(data.series_to_videos, pairs, normalize=str), data.config.distances)
     name = f"match_precision_recall_{SIGNAL_TYPE}"
-    plot_pr(rows, str(data.results_dir / f"{name}_curve.png"), SIGNAL_TYPE)
-    table = [
-        {
-            "frame_distance": row["threshold"],
-            **{k: f"{row[k]:.6f}" for k in ("precision", "recall", "f1", "fpr")},
-            **{k: row[k] for k in ("tp", "fp", "fn")},
-        }
-        for row in rows
-    ]
-    write_csv_rows(data.results_dir / f"{name}_results.csv", table)
+    write_match_results(
+        rows, data.results_dir / f"{name}_results.csv", str(data.results_dir / f"{name}_curve.png"), SIGNAL_TYPE, "frame_distance"
+    )
     for row in rows:
-        print(f"  Match at d={row['threshold']}: precision {row['precision']:.3f}, recall {row['recall']:.3f}, F1 {row['f1']:.3f}")
+        print(f"  Match at {match_line(row)}")
 
 
 # The largest cosine distance. A video with no frames is as far from every video as it can be.

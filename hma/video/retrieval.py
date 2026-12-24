@@ -12,13 +12,6 @@ from hma.video.frame_index import FrameRef, Match, closest_distances, rank_match
 MatchesByQuery = Mapping[str, Sequence[Sequence[Match]]]
 
 
-def distance_grid(max_distance: float, step: float) -> list[float]:
-    """The frame distances to sweep: step, 2 * step, ... up to max_distance."""
-    if step <= 0 or max_distance < step:
-        raise ValueError("The distance step must be positive and no larger than the maximum distance.")
-    return [round(i * step, 6) for i in range(1, int(max_distance / step + 1e-9) + 1)]  # the sliver allows for rounding
-
-
 def rankings_at(
     matches_by_query: MatchesByQuery, frames: Mapping[str, FrameRef], max_distance: float
 ) -> dict[str, list[tuple[str, float]]]:

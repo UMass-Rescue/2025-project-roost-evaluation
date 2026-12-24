@@ -165,3 +165,17 @@ class TestCsvRows:
     def test_no_rows_is_an_error(self, tmp_path):
         with pytest.raises(IndexError):
             results_utils.write_csv_rows(tmp_path / "rows.csv", [])
+
+
+def test_matched_pairs_are_anonymized_like_the_other_result_files(results_env):
+    pairs = [{"image1": "s/a.jpg", "image2": "s/b.jpg", "distance": 0.05, "threshold": 0.1}]
+    (row,) = _rows(results_utils.write_matched_pairs(pairs, "threshold_matches_clip_float.csv"))
+    ids = json.loads((results_env / "anon.json").read_text())
+    assert row == {"query_image": ids["s/a.jpg"], "matched_image": ids["s/b.jpg"], "distance": "0.05", "threshold": "0.1"}
+
+
+def test_matched_pairs_name_the_images_when_deanonymized(results_env, monkeypatch):
+    monkeypatch.setenv("DEANONYMIZE_IMAGE_PATHS", "1")
+    pairs = [{"image1": "s/a.jpg", "image2": "s/b.jpg", "distance": 0.05, "threshold": 0.1}]
+    (row,) = _rows(results_utils.write_matched_pairs(pairs, "threshold_matches_clip_float.csv"))
+    assert (row["query_image"], row["matched_image"]) == ("s/a.jpg", "s/b.jpg")

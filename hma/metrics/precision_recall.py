@@ -12,6 +12,7 @@ except ImportError:
     MATPLOTLIB_AVAILABLE = False
 
 from hma.metrics.common import load_and_validate_data, ensure_output_dir, classify_pairwise_by_series
+from hma.results_utils import write_csv_rows
 
 
 def sweep_thresholds(
@@ -32,27 +33,50 @@ def sweep_thresholds(
                     tp += 1
                 else:
                     fp += 1
-        fn = total_pos - tp
-        tn = total_neg - fp
-
-        precision = tp / (tp + fp) if (tp + fp) else 0.0
-        recall = tp / (tp + fn) if (tp + fn) else 0.0
-        f1 = 2 * tp / (2 * tp + fp + fn) if tp else 0.0
-        fpr = fp / (fp + tn) if (fp + tn) else 0.0
-
-        results.append(
-            {
-                "threshold": t,
-                "tp": tp,
-                "fp": fp,
-                "fn": fn,
-                "precision": precision,
-                "recall": recall,
-                "f1": f1,
-                "fpr": fpr,
-            }
-        )
+        results.append(rates(t, tp, fp, total_pos - tp, total_neg - fp))
     return results
+
+
+def rates(threshold: float, tp: int, fp: int, fn: int, tn: int) -> dict:
+    """Precision, recall, F1 and false-positive rate at one threshold, from its counts."""
+    return {
+        "threshold": threshold,
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "precision": tp / (tp + fp) if (tp + fp) else 0.0,
+        "recall": tp / (tp + fn) if (tp + fn) else 0.0,
+        "f1": 2 * tp / (2 * tp + fp + fn) if tp else 0.0,
+        "fpr": fp / (fp + tn) if (fp + tn) else 0.0,
+    }
+
+
+def distance_grid(max_distance: float, step: float) -> List[float]:
+    """The distances to sweep: step, 2 * step, ... up to max_distance, rounded to six decimals."""
+    if step <= 0 or max_distance < step:
+        raise ValueError("The distance step must be positive and no larger than the maximum distance.")
+    return [round(i * step, 6) for i in range(1, int(max_distance / step + 1e-9) + 1)]  # the sliver allows for rounding
+
+
+def write_match_results(rows: List[dict], output_csv: str, output_plot: str, signal_type: str, distance_key: str) -> None:
+    """Write a match_precision_recall results file, with the threshold in the column distance_key, and its curve."""
+    write_csv_rows(
+        output_csv,
+        [
+            {
+                distance_key: row["threshold"],
+                **{k: f"{row[k]:.6f}" for k in ("precision", "recall", "f1", "fpr")},
+                **{k: row[k] for k in ("tp", "fp", "fn")},
+            }
+            for row in rows
+        ],
+    )
+    plot_pr(rows, output_plot, signal_type)
+
+
+def match_line(row: dict) -> str:
+    """One threshold's row as the evaluations print it."""
+    return f"d={row['threshold']}: precision {row['precision']:.3f}, recall {row['recall']:.3f}, F1 {row['f1']:.3f}"
 
 
 def _auto_thresholds(labeled_distances: List[Tuple[float, bool]], num: int = 200) -> List[float]:

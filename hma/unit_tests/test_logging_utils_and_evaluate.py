@@ -12,6 +12,7 @@ import re
 import pytest
 
 from hma import logging_utils
+from hma.results_utils import read_csv_rows
 from hma.hma_client import HMAClient
 
 
@@ -155,7 +156,31 @@ def test_map_is_not_written_without_the_content_id_mapping(tmp_path, monkeypatch
     assert evaluate.calculate_metrics(tmp_path, labels) is False
     assert "✗ Cannot read the content ID mapping" in capsys.readouterr().out
     assert not (tmp_path / "map_by_series_clip_float_results.csv").exists()
+    assert not (tmp_path / "match_precision_recall_clip_float_results.csv").exists()
     assert (tmp_path / "precision_recall_clip_float_results.csv").exists()  # the other metrics are still written
+
+
+def test_every_metric_file_is_written_from_the_suites_results(tmp_path, monkeypatch, capsys):
+    from hma.image import evaluate
+
+    labels = tmp_path / "labels.json"
+    labels.write_text('{"A": ["a1.jpg", "a2.jpg"]}')
+    monkeypatch.setenv("ANON_ID_MAP_FILEPATH", str(tmp_path / "missing.json"))
+    monkeypatch.setenv("MPLBACKEND", "Agg")
+    (tmp_path / "content_id_to_image_clip_float.json").write_text('{"1": "a1.jpg", "2": "a2.jpg", "3": "b.jpg"}')
+    (tmp_path / "pairwise_clip_float_compare.csv").write_text(
+        "image1,image2,distance,matched\na1.jpg,a2.jpg,0.1,True\na1.jpg,b.jpg,0.4,False\na2.jpg,b.jpg,0.5,False\n")
+    (tmp_path / "topk_test_clip_float_results.csv").write_text(
+        "image,k,bank_content_id,distance\na1.jpg,1,2,0.1\na2.jpg,1,1,0.1\n")
+    (tmp_path / "threshold_test_clip_float_results.csv").write_text(
+        "image,threshold,bank_content_id,distance\na1.jpg,0.1,1,0.0\na1.jpg,0.1,2,0.1\na2.jpg,0.1,3,0.05\n")
+    monkeypatch.setenv("THRESHOLD_MAX", "0.1")
+    monkeypatch.setenv("THRESHOLD_STEP", "0.1")
+    assert evaluate.calculate_metrics(tmp_path, labels) is True
+    nothing, row = read_csv_rows(tmp_path / "match_precision_recall_clip_float_results.csv")
+    assert nothing["distance"] == "0.0" and nothing["tp"] == "0"  # a configured threshold with no match keeps its row
+    assert (row["tp"], row["fp"], row["fn"]) == ("1", "1", "1")  # a1 finds a2; a2 finds b, which is in no series
+    assert "d=0.1: precision 0.500, recall 0.500" in capsys.readouterr().out
 
 
 @pytest.fixture
@@ -255,3 +280,32 @@ def test_a_bank_that_cannot_be_created_stops_the_run(recording, image_folder, tm
         recording.main()
     assert stopped.value.code == 1 and "✗ Could not set up bank" in capsys.readouterr().out
     assert _RecordingEvaluator.calls == ["cleanup", "setup_bank"]
+
+
+def test_threshold_suite_sweeps_rounded_distances_from_zero(monkeypatch):
+    from hma.image.tests.threshold_test import suite_thresholds
+
+    for name in ("THRESHOLD_MAX", "THRESHOLD_STEP"):
+        monkeypatch.delenv(name, raising=False)
+    assert suite_thresholds("clip_float") == [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5]
+    assert suite_thresholds("clip") == [0, 20, 40, 60, 80, 100]
+    monkeypatch.setenv("THRESHOLD_STEP", "0")
+    with pytest.raises(ValueError, match="step must be positive"):
+        suite_thresholds("clip_float")
+
+
+def test_threshold_suite_writes_each_matched_pair_once(image_folder, monkeypatch):
+    from hma.image.tests.threshold_test import write_matches
+    from hma.results_utils import get_results_dir, save_content_id_mapping
+
+    monkeypatch.setenv("DEANONYMIZE_IMAGE_PATHS", "1")
+    save_content_id_mapping({"1": "a.jpg", "2": "s/b.jpg"}, "clip_float")
+    a = str(image_folder / "a.jpg")
+    results = [  # as the suite holds them: HMA's distances are strings, and a failed lookup has no matches
+        {"image": a, "threshold": 0.1, "matches": [{"bank_content_id": 1, "distance": "0.0"}, {"bank_content_id": 2, "distance": "0.08"}]},
+        {"image": a, "threshold": 0.2, "matches": [{"bank_content_id": 2, "distance": "0.07"}]},
+        {"image": str(image_folder / "s/b.jpg"), "threshold": 0.1, "error": "lookup failed"},
+    ]
+    write_matches(results, "clip_float")
+    rows = read_csv_rows(get_results_dir() / "threshold_matches_clip_float.csv")
+    assert rows == [{"query_image": "a.jpg", "matched_image": "s/b.jpg", "distance": "0.07", "threshold": "0.1"}]

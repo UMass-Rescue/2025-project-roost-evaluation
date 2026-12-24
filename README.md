@@ -72,7 +72,12 @@ several photographs of the same person, or consecutive clips of one video.
 
 **Each image or video evaluation run deletes all data in HMA's database.** Run the evaluations
 only against the HMA service that this repository starts, never against an HMA instance that holds
-real banks.
+real banks. Docker Compose publishes HMA (port 5005), its PostgreSQL database (port 55432, user and
+password `postgres`) and the Sentinel API (port 8001) on every network interface of the host, so
+other machines on the networks that the host is connected to can reach them. Start the services
+only on a trusted network, and stop them after the evaluations ([Cleanup](#cleanup));
+[#52](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/52) tracks binding the
+HMA ports to `127.0.0.1`.
 
 ### Start the services
 

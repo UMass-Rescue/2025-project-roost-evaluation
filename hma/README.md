@@ -16,8 +16,8 @@ describes how to enable an NVIDIA GPU.
   logging, result writers and `metrics/`), the HMA build (`Dockerfile.hma`, `omm_config.py`,
   `resources/patches/`) and `unit_tests/`.
 - `hma/image/`: the image evaluation (`evaluate.py`, `tests/`, `resources/`). The command reference
-  is [image/docs/TEST_COMMANDS.md](image/docs/TEST_COMMANDS.md), and the test suites are described
-  in [image/docs/EVALUATION_DESCRIPTION.md](image/docs/EVALUATION_DESCRIPTION.md).
+  is [image/docs/TEST_COMMANDS.md](image/docs/TEST_COMMANDS.md), and what the image evaluation
+  measures is described in [image/docs/EVALUATION_DESCRIPTION.md](image/docs/EVALUATION_DESCRIPTION.md).
 - `hma/video/`: the video evaluation, which hashes representative frames of each video and stores
   them in HMA. Its setup and commands are in [video/README.md](video/README.md), with
   [what it measures](video/docs/EVALUATION_DESCRIPTION.md) and
@@ -161,25 +161,20 @@ A full evaluation (`EVAL_MODE=test`) writes its results to
 A run without series writes only the pairwise, top-k, threshold and matched-pair files and the
 content ID mapping.
 
-The Match precision-recall counts, at each threshold, every ordered pair of images (query, matched
-image) that HMA returned, other than the query itself. A pair of the same series is a true positive;
-a pair of different series, or of an image of a series and an image outside every series, is a false
-positive; a pair of two images outside every series is not counted. A pair of the same series that
-HMA did not return at the threshold is a false negative. The Match precision-recall measures HMA's
-own lookups at the setting that a deployment chooses, including the approximation of HMA's index.
-The pairwise precision-recall compares every pair of images directly, without HMA's index, so it
-measures the embeddings alone.
+The Match precision-recall measures HMA's own lookups at each threshold, including the approximation
+of HMA's index; the pairwise precision-recall compares every pair of images exactly, so it measures
+the embeddings alone. [image/docs/EVALUATION_DESCRIPTION.md](image/docs/EVALUATION_DESCRIPTION.md)
+defines how each metric counts the matches.
 
 The mAP is computed from the top-k file and the Match precision-recall from the threshold file, each
-with the content ID mapping. Images at the same distance from a query are ranked by name, so the
-results do not depend on the order in which the images were uploaded. When the mapping is missing,
+with the content ID mapping. When the mapping is missing,
 unreadable or empty, the mAP and Match lines print `✗ Cannot read the content ID mapping` or
 `✗ The content ID mapping ... is not a non-empty JSON object` and neither file is written. When any
 metric file cannot be written, the run still writes the other metric files, then prints
 `✗ Not every metric file was written` and exits with status 1. A failure to create the bank in HMA
 also ends the run with status 1.
 
-The precision-recall file and the distance distribution are the inputs for choosing a match
+The Match precision-recall file and the distance distribution are the inputs for choosing a match
 threshold: the root [README.md](../README.md#run-on-other-data-and-choose-thresholds) explains how.
 
 Every run also writes a log to `OUTPUT_DIR/test_run_logs/`, named `{test_run_type}_{date}_{time}.log`
@@ -330,6 +325,7 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | `THRESHOLD_MAX` | Largest threshold of the threshold suite | `0.5` for `clip_float`, `100` for `clip` |
 | `THRESHOLD_STEP` | Step of the threshold suite | `0.05` for `clip_float`, `20` for `clip` |
 | `INDEX_WAIT_TIMEOUT` | Seconds to wait until HMA's lookups find the uploaded images before the run exits with status 1 | `180` |
+| `OUTPUT_FILE` | Name of the results file of one suite run alone ([TEST_COMMANDS.md](image/docs/TEST_COMMANDS.md#individual-test-suites)). Not to be set for a full evaluation: all three suites would write to the one file, and the metrics would not find their inputs | The suite's file name in [Result files](#result-files) |
 | `HMA_HOST`, `HMA_PORT` | HMA address. Docker Compose sets `hma-app` and `5100`; the `make` targets set `localhost` and `5005` | `host.docker.internal`, `5005` |
 | `DEANONYMIZE_IMAGE_PATHS` | `1` writes file paths into the CSV result files instead of anonymous identifiers: image paths relative to the image folder, and video paths as the video evaluation finds them | anonymization on |
 | `ANON_ID_MAP_FILEPATH` | File that stores the mapping from file paths to anonymous identifiers, read before a run and updated after it | `OUTPUT_DIR/file_to_id_map/anon_id_map.json` |

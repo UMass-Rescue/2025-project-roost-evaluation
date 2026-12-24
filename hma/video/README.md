@@ -96,8 +96,6 @@ fails. A passing run ends with `✓ Video smoke test passed: 12 videos, 24 frame
   those decoders could crash the evaluation or run code with the permissions of the evaluation
   process: the account that runs `make` on the host, or root inside the evaluation container,
   which has the repository folder mounted with write access.
-  [#54](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/54) tracks raising the
-  limit.
 - PySceneDetect itself is installed with `--no-deps` from
   [requirements-scenedetect.txt](../../requirements-scenedetect.txt), because it declares the
   non-headless `opencv-python`, which needs GUI libraries the evaluation image does not have.

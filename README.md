@@ -129,10 +129,6 @@ must lie inside the repository folder, and the input setting must give the folde
 `/build`. Git excludes the `data/` folder of the repository, so a folder such as `data/my_images/`
 (`IMAGE_INPUT_DIR=/build/data/my_images`) is not committed by mistake.
 
-The video evaluation decodes videos with an older FFmpeg release;
-[hma/video/README.md](hma/video/README.md#quick-start) states where to evaluate videos from a source
-that is not trusted.
-
 Each precision-recall file lists, for every threshold, the counts of true positives, false
 positives and false negatives together with precision and recall. A stricter threshold (a smaller
 distance, or a higher score) sends no more harmless items to reviewers and misses no fewer harmful

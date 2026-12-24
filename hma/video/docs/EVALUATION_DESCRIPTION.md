@@ -136,3 +136,12 @@ for distance in (0.1, 0.2, 0.3):  # one lookup serves every smaller one
 HMA builds its search index in the background, and the index size it reports can be ahead of what
 lookups see. `wait_until_searchable` waits until a lookup finds the frame added last, so call it after
 `index_videos` and before looking anything up.
+
+## Limitations
+
+- **Video decoder.** The evaluation decodes videos with the FFmpeg libraries that OpenCV bundles.
+  OpenCV is held below 4.13 ([Dependencies](../README.md#dependencies)), so the evaluation does
+  not receive the FFmpeg updates, including security fixes, that later OpenCV packages bundle. A
+  video file crafted to exploit a flaw in those decoders could crash the evaluation or run code
+  with the permissions of the evaluation process: the account that runs `make` on the host, or
+  root inside the evaluation container, which has the repository folder mounted with write access.

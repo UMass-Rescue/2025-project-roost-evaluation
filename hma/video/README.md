@@ -35,9 +35,9 @@ database, or refuses to clear it because `POSTGRES_HOST` is not a local host
 or add a frame, or look up a video; and when HMA's lookups do not find the frames within 180
 seconds.
 
-The video decoder is an older release ([Dependencies](#dependencies)). Evaluate videos from a
-source that is not trusted, such as videos uploaded by the users of a platform, on a machine or
-user account that holds no data or credentials beyond those that the evaluation needs.
+Evaluate videos from a source that is not trusted, such as videos uploaded by the users of a
+platform, only on a machine or user account that holds no data or credentials beyond those that
+the evaluation needs ([Limitations](docs/EVALUATION_DESCRIPTION.md#limitations)).
 
 ```bash
 make video-smoke-test         # the smoke test, on generated clips: see "Smoke test" below
@@ -90,12 +90,7 @@ fails. A passing run ends with `✓ Video smoke test passed: 12 videos, 24 frame
   [requirements.txt](../../requirements.txt), because PySceneDetect 0.7.3 crashes on OpenCV 4.14 and
   5.0 (the video position is NaN at the end of the stream), and 4.12 works.
   [constraints.txt](../../constraints.txt) fixes the exact version
-  ([Pinned dependencies](../README.md#pinned-dependencies)). The evaluation decodes videos with the
-  FFmpeg libraries that OpenCV bundles, so the limit also holds back the FFmpeg updates, including
-  security fixes, that later OpenCV packages bundle. A video file crafted to exploit a flaw in
-  those decoders could crash the evaluation or run code with the permissions of the evaluation
-  process: the account that runs `make` on the host, or root inside the evaluation container,
-  which has the repository folder mounted with write access.
+  ([Pinned dependencies](../README.md#pinned-dependencies)).
 - PySceneDetect itself is installed with `--no-deps` from
   [requirements-scenedetect.txt](../../requirements-scenedetect.txt), because it declares the
   non-headless `opencv-python`, which needs GUI libraries the evaluation image does not have.

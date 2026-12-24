@@ -197,7 +197,7 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | `LABELS_PATH` | Labels file that groups the images into series | `hma/image/resources/labels/images_series_labels.json` |
 | `BANK_NAME` | Bank to create in HMA | `TEST_BANK_DATA` |
 | `SIGNAL_TYPE` | Signal used for matching: `clip_float`, or `clip` once enabled ([Signal types](#signal-types)) | `clip_float` |
-| `MAX_K` | Largest k of the top-k suite | `5` |
+| `MAX_K` | Largest k of the top-k suite | The number of images in the largest series of the labels file, plus one for the query's own match (13 for the bundled images) |
 | `THRESHOLD_MAX` | Largest threshold of the threshold suite | `1.0` for `clip_float`, `100` for `clip` |
 | `THRESHOLD_STEP` | Step of the threshold suite | `0.2` for `clip_float`, `20` for `clip` |
 | `HMA_HOST`, `HMA_PORT` | HMA address. Docker Compose sets `hma-app` and `5100`; the `make` targets set `localhost` and `5005` | `host.docker.internal`, `5005` |

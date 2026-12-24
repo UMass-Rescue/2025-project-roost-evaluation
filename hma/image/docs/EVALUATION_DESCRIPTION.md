@@ -7,7 +7,7 @@
   - Images discovered by `get_image_files()` in `tests/test_utils.py`; the directory is controlled by `IMAGE_INPUT_DIR` (env var). If unset, it falls back to `evaluate.image_input_dir` (commonly `hma/image/resources/images/`).
   - Env vars:
     - `SIGNAL_TYPE` (default `clip_float`; when run through `evaluate.py`, the suite receives the `SIGNAL_TYPE` of that run)
-    - `MAX_K` (default `5`)
+    - `MAX_K` (default: the number of images in the largest series, plus one for the query's own match)
     - `OUTPUT_FILE` (default `topk_test_<signal_type>_results.csv`)
 - **Output**: CSV with one row per match, with the columns `image`, `k`, `bank_content_id` and `distance`. A query that fails or returns no match adds no row.
 - **Progress/Logging**: Shows a `tqdm` progress bar in the terminal and logs via the shared logger (`_log_info/_log_debug/_log_warning`).

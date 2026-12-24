@@ -37,7 +37,8 @@ change the top-k size or the threshold sweep, run the suite again instead of the
 # Pairwise distances between every pair of images
 docker compose run --rm evaluation python hma/image/tests/pairwise_test.py
 
-# Top-k matches of each image, for each k up to MAX_K (default 5)
+# Top-k matches of each image, for each k up to MAX_K (default: the largest series size plus one).
+# A MAX_K below the default leaves mAP@k incomplete for the larger k.
 docker compose run --rm -e MAX_K=10 evaluation python hma/image/tests/topk_test.py
 
 # Matches of each image at each threshold from 0 to THRESHOLD_MAX in steps of THRESHOLD_STEP
@@ -50,18 +51,26 @@ always uses 200 thresholds spread over the observed distances.
 
 ## Recompute the metrics
 
-The metrics can be recomputed on the host from an existing pairwise file, for example with another
-labels file. The commands use the virtual environment that `make create-env` creates. Pairwise
-files are anonymized by default, so `--anon_map` names the file that maps the identifiers back to
-paths; without it, the label check fails.
+The metrics can be recomputed on the host from the result files of an existing run, for example
+with another labels file. The commands use the virtual environment that `make create-env` creates.
+Result files are anonymized by default, so `--anon_map` names the file that maps the identifiers
+back to paths; without it, the label check fails.
 
 ```bash
-# Mean average precision
+# Mean average precision of HMA's top-k retrieval, as map_by_series_clip_float_results.csv reports it
+PYTHONPATH=. .venv/bin/python hma/metrics/map.py \
+  --labels hma/image/resources/labels/images_series_labels.json \
+  --topk results/evaluation_results/<timestamp>/topk_test_clip_float_results.csv \
+  --content_id_map results/evaluation_results/<timestamp>/content_id_to_image_clip_float.json \
+  --anon_map results/file_to_id_map/anon_id_map.json \
+  --output_csv map_by_series.csv
+
+# Mean average precision of the pairwise distances alone, without HMA's index
 PYTHONPATH=. .venv/bin/python hma/metrics/map.py \
   --labels hma/image/resources/labels/images_series_labels.json \
   --pairwise results/evaluation_results/<timestamp>/pairwise_clip_float_compare.csv \
   --anon_map results/file_to_id_map/anon_id_map.json \
-  --output_csv map_by_series.csv
+  --output_csv map_by_series_pairwise.csv
 
 # Precision and recall over a threshold sweep
 PYTHONPATH=. .venv/bin/python hma/metrics/precision_recall.py \

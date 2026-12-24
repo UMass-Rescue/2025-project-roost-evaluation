@@ -51,3 +51,12 @@ def test_image_evaluate_still_exposes_what_the_suites_import():
     for name in ("hash_local_content_batch", "create_fresh_database", "cleanup_test_environment"):
         assert hasattr(Evaluator, name)
         assert name not in Evaluator.__dict__
+
+
+def test_topk_suite_retrieves_the_largest_series_and_the_query_itself(tmp_path, monkeypatch):
+    from hma.image.tests.topk_test import default_max_k
+
+    labels = tmp_path / "labels.json"
+    labels.write_text('{"A": ["a1", "a2", "a3"], "B": ["b1", "b2"]}')
+    monkeypatch.setenv("LABELS_PATH", str(labels))
+    assert default_max_k() == 4

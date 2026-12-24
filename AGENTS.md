@@ -69,6 +69,9 @@ green. PRs use `.github/pull_request_template.md`.
 - External services (HMA/ThreatExchange, Sentinel API) are built via
   pinned-commit Docker builds, never vendored/copied into this repo's source
   tree.
+- Any third-party file added to the repository (copied or adapted code,
+  configuration, or test data) must be listed in `NOTICE` with its source and
+  license.
 
 ## Sensitive-data handling
 

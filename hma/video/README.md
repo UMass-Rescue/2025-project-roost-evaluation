@@ -76,10 +76,6 @@ commands that reproduce it, and exits non-zero if a check fails. Expect
   non-headless `opencv-python`, which needs GUI libraries the evaluation image does not have.
   The Dockerfile and `make create-env` both do this. pip then prints a warning that
   `scenedetect requires opencv-python, which is not installed`, which is expected.
-- Licences: PySceneDetect is BSD-3-Clause and OpenCV is Apache-2.0, so both can ship in an open source
-  project. The OpenCV wheels bundle FFmpeg under the LGPL (not the GPL), which a published Docker
-  image may need a third-party notice for. The repository's own licence is tracked in
-  [#48](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/48).
 
 ## Unit tests
 

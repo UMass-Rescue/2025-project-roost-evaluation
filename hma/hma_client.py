@@ -134,6 +134,9 @@ class HMAClient:
         except RequestException as e:
             _log_error(f"Request exception while adding file to bank: {str(e)}")
             return {'status': 'failure', 'response': f"Request failed for {filename}: {e}"}
+        except OSError as e:
+            _log_error(f"Could not read {file_path}: {e}")
+            return {'status': 'failure', 'response': f"Could not read {file_path}: {e}"}
 
 
     def hash_local_content(self, file_path: str) -> dict:
@@ -438,24 +441,28 @@ class HMAClient:
             return False
 
     def upload_files_to_bank(self, files_to_send, bank_name):
-        """Upload files to the specified bank. Returns mapping of content_id -> image_path."""
+        """Upload every file to the bank and return the mapping content_id -> file path.
+
+        Raises RuntimeError after the last upload when any upload failed or returned no content ID; the log names
+        each one.
+        """
         content_id_to_image = {}
-        missing_content_ids = []
+        failed = []
         for file_path in files_to_send:
             result = self.add_file_to_hma_bank(file_path, bank_name)
             _log_debug(result['response'])
-            # Store content_id -> image_path mapping if content_id was captured
-            if result.get('status') == 'success':
-                if result.get('content_id'):
-                    content_id_to_image[result['content_id']] = str(file_path)
-                else:
-                    missing_content_ids.append(str(file_path))
-                    _log_warning(f"No content_id found in upload response for {file_path}. Response: {result.get('response', '')[:200]}")
-
-        if missing_content_ids:
-            _log_warning(f"Failed to capture content_id for {len(missing_content_ids)}/{len(files_to_send)} uploads. MAP calculation may be inaccurate.")
-        else:
-            _log_info(f"Successfully captured content_id for all {len(files_to_send)} uploads.")
+            if result.get('status') == 'success' and result.get('content_id'):
+                content_id_to_image[result['content_id']] = str(file_path)
+            else:
+                failed.append(str(file_path))
+                if result.get('status') == 'success':  # add_file_to_hma_bank logs a failed upload itself
+                    _log_debug(f"Upload of {file_path} returned no content ID")
+        if failed:
+            raise RuntimeError(
+                f"{len(failed)} of {len(files_to_send)} uploads failed or returned no content ID, "
+                f"for example {failed[0]}; see the log."
+            )
+        _log_info(f"Successfully captured content_id for all {len(files_to_send)} uploads.")
         return content_id_to_image
 
     def compare_hashes(self, hash1, hash2, signal_type: str) -> dict:

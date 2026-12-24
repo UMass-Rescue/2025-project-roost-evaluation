@@ -2,10 +2,10 @@ import os
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm import tqdm
-from hma.image.tests.test_utils import get_image_files, hash_images_batch
+from hma.image.tests.test_utils import get_image_files, hash_all, raise_on_failures
 from hma.results_utils import write_results
 from hma.image.series_labels_utils import image_dir
-from hma.image.evaluate import Evaluator, _log_info, _log_debug, _log_warning, resolve_labels_path
+from hma.image.evaluate import Evaluator, _log_info, _log_debug, resolve_labels_path
 from hma.metrics.common import load_labels
 
 
@@ -32,29 +32,13 @@ def main():
     print(f"[INFO] Found {len(image_files)} images. Starting top-k match test with k values={list(k_values)}...")
     _log_info(f"Found {len(image_files)} images. Starting top-k match test with k values={list(k_values)}...")
 
-    # Batch hash all images upfront
-    batch_size = int(os.getenv("HASH_BATCH_SIZE", "32"))
-    _log_info(f"Batch hashing {len(image_files)} images (batch_size={batch_size})...")
-    batch_results = hash_images_batch(evaluator, image_files, signal_type=SIGNAL_TYPE, batch_size=batch_size)
-    image_hashes = {}
-    for img, resp in zip(image_files, batch_results):
-        if isinstance(resp, dict) and SIGNAL_TYPE in resp:
-            image_hashes[img] = resp[SIGNAL_TYPE]
-        else:
-            _log_warning(f"Batch hash failed for {img}: {resp}")
-    _log_info(f"Batch hashing complete: {len(image_hashes)}/{len(image_files)} successful")
+    # Batch hash all images upfront; an image that cannot be hashed is not queried
+    image_hashes, unhashed = hash_all(evaluator, image_files, SIGNAL_TYPE)
 
     def test_topk(item):
         """Worker function to test a single image-k combination using cached hash."""
         k, img = item
-        signal = image_hashes.get(img)
-        if not signal:
-            return {
-                "image": img,
-                "k": k,
-                "error": f"No cached hash for {img}",
-                "response": ""
-            }
+        signal = image_hashes[img]
         match_resp = evaluator.match_with_signal_topk(signal, k, SIGNAL_TYPE)
 
         if match_resp.get("status") == "success":
@@ -72,7 +56,7 @@ def main():
             }
     
     # Create list of all test combinations
-    test_items = [(k, img) for k in k_values for img in image_files]
+    test_items = [(k, img) for k in k_values for img in image_hashes]
     total_tests = len(test_items)
     _log_info(f"Testing {total_tests} image-k combinations with parallelization...")
     
@@ -86,15 +70,20 @@ def main():
         for future in tqdm(as_completed(futures), total=total_tests, desc="Top-k test progress", file=sys.stderr, ncols=80):
             try:
                 result = future.result()
-                results.append(result)
+            except Exception as e:
+                k, img = futures[future]
+                result = {"image": img, "k": k, "error": f"the lookup raised {e!r}"}
+            results.append(result)
+            if result.get("error"):
+                _log_debug(f"Top-k lookup at k {result['k']} for {result['image']} failed: {result['error']}")
+            else:
                 num_matches = len(result.get('matches', []))
                 _log_debug(f"Top-{result.get('k')} for {result.get('image')}: {num_matches} matches")
-            except Exception as e:
-                _log_warning(f"Top-k test failed: {e}")
 
     output_path = write_results(results, OUTPUT_FILE, root=image_dir())
     print(f"[INFO] Top-k match test complete. Results saved to {output_path}")
     _log_info(f"Top-k match test complete. Results saved to {output_path}")
+    raise_on_failures(image_files, unhashed, results, "top-k lookups", "k")
 
 if __name__ == "__main__":
     main()

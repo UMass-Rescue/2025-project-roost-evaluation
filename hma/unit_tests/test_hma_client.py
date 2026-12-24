@@ -106,14 +106,29 @@ class TestAddAndUpload:
         result = client.add_file_to_hma_bank(image, "B")
         assert result["status"] == "failure"
 
-    def test_upload_files_maps_content_ids_and_skips_failures(self, requests_mock, client, image, tmp_path):
-        other = tmp_path / "b.jpg"
-        other.write_bytes(b"x")
-        requests_mock.post.side_effect = [
-            _response(json_data={"id": 1}, text="{}"),
-            _response(ok=False, status_code=500, text="boom"),
-        ]
-        assert client.upload_files_to_bank([image, str(other)], "B") == {"1": image}
+    def test_upload_files_maps_content_ids(self, requests_mock, client, image):
+        requests_mock.post.return_value = _response(json_data={"id": 1}, text="{}")
+        assert client.upload_files_to_bank([image], "B") == {"1": image}
+
+    @pytest.mark.parametrize("failure", [
+        _response(ok=False, status_code=500, text="boom"),
+        _response(json_data={"signals": {}}, text="{}"),  # no content ID
+    ])
+    def test_upload_files_uploads_every_file_then_names_a_failure(self, requests_mock, client, image, tmp_path, failure):
+        other, last = tmp_path / "b.jpg", tmp_path / "c.jpg"
+        for path in (other, last):
+            path.write_bytes(b"x")
+        requests_mock.post.side_effect = [_response(json_data={"id": 1}, text="{}"), failure, _response(json_data={"id": 3}, text="{}")]
+        with pytest.raises(RuntimeError, match=f"1 of 3 uploads failed or returned no content ID, for example {other}"):
+            client.upload_files_to_bank([image, str(other), str(last)], "B")
+        assert requests_mock.post.call_count == 3
+
+    def test_upload_files_counts_a_file_it_cannot_read(self, requests_mock, client, image, tmp_path):
+        requests_mock.post.return_value = _response(json_data={"id": 1}, text="{}")
+        missing = str(tmp_path / "gone.jpg")
+        with pytest.raises(RuntimeError, match=f"1 of 2 uploads failed or returned no content ID, for example {missing}"):
+            client.upload_files_to_bank([missing, image], "B")
+        assert requests_mock.post.call_count == 1  # the readable file is still uploaded
 
 
 @patch("hma.hma_client.requests")

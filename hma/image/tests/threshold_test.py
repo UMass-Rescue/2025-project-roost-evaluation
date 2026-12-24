@@ -2,7 +2,7 @@ import os
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tqdm import tqdm
-from hma.image.tests.test_utils import get_image_files, hash_images_batch
+from hma.image.tests.test_utils import get_image_files, hash_all, raise_on_failures
 from hma.metrics.match_precision_recall import first_matches, returned_pairs
 from hma.metrics.precision_recall import distance_grid
 from hma.results_utils import get_results_dir, load_content_id_mapping, write_matched_pairs, write_results
@@ -32,29 +32,13 @@ def main():
     print(f"[INFO] Found {len(image_files)} images. Starting threshold match test with thresholds={list(thresholds)}...")
     _log_info(f"Found {len(image_files)} images. Starting threshold match test with thresholds={list(thresholds)}...")
 
-    # Batch hash all images upfront
-    batch_size = int(os.getenv("HASH_BATCH_SIZE", "32"))
-    _log_info(f"Batch hashing {len(image_files)} images (batch_size={batch_size})...")
-    batch_results = hash_images_batch(evaluator, image_files, signal_type=SIGNAL_TYPE, batch_size=batch_size)
-    image_hashes = {}
-    for img, resp in zip(image_files, batch_results):
-        if isinstance(resp, dict) and SIGNAL_TYPE in resp:
-            image_hashes[img] = resp[SIGNAL_TYPE]
-        else:
-            _log_warning(f"Batch hash failed for {img}: {resp}")
-    _log_info(f"Batch hashing complete: {len(image_hashes)}/{len(image_files)} successful")
+    # Batch hash all images upfront; an image that cannot be hashed is not queried
+    image_hashes, unhashed = hash_all(evaluator, image_files, SIGNAL_TYPE)
 
     def test_threshold(item):
         """Worker function to test a single image-threshold combination using cached hash."""
         threshold, img = item
-        signal = image_hashes.get(img)
-        if not signal:
-            return {
-                "image": img,
-                "threshold": threshold,
-                "error": f"No cached hash for {img}",
-                "response": ""
-            }
+        signal = image_hashes[img]
         match_resp = evaluator.match_with_signal_threshold(signal, threshold, SIGNAL_TYPE)
 
         if match_resp.get("status") == "success":
@@ -72,7 +56,7 @@ def main():
             }
     
     # Create list of all test combinations
-    test_items = [(threshold, img) for threshold in thresholds for img in image_files]
+    test_items = [(threshold, img) for threshold in thresholds for img in image_hashes]
     total_tests = len(test_items)
     _log_info(f"Testing {total_tests} image-threshold combinations with parallelization...")
     
@@ -86,16 +70,21 @@ def main():
         for future in tqdm(as_completed(futures), total=total_tests, desc="Threshold test progress", file=sys.stderr, ncols=80):
             try:
                 result = future.result()
-                results.append(result)
+            except Exception as e:
+                threshold, img = futures[future]
+                result = {"image": img, "threshold": threshold, "error": f"the lookup raised {e!r}"}
+            results.append(result)
+            if result.get("error"):
+                _log_debug(f"Threshold lookup at threshold {result['threshold']} for {result['image']} failed: {result['error']}")
+            else:
                 num_matches = len(result.get('matches', []))
                 _log_debug(f"Threshold {result.get('threshold')} for {result.get('image')}: {num_matches} matches")
-            except Exception as e:
-                _log_warning(f"Threshold test failed: {e}")
 
     output_path = write_results(results, OUTPUT_FILE, root=image_dir())
     print(f"[INFO] Threshold match test complete. Results saved to {output_path}")
     _log_info(f"Threshold match test complete. Results saved to {output_path}")
     write_matches(results, SIGNAL_TYPE)
+    raise_on_failures(image_files, unhashed, results, "threshold lookups", "threshold")
 
 
 def write_matches(results: list, signal_type: str) -> None:

@@ -146,7 +146,7 @@ The CSV result files replace file paths with anonymous identifiers by default
 (`DEANONYMIZE_IMAGE_PATHS=1` turns this off). The following files contain the file paths (for
 images, relative to the image folder) and are not to be shared: the mapping file
 `results/file_to_id_map/anon_id_map.json`, the `content_id_to_*.json` and `series_labels.json`
-files in each results folder, the CSV result files of a run with `DEANONYMIZE_IMAGE_PATHS=1`, and the image evaluation's logs in `results/test_run_logs/`. The `results/` folder is
+files in each results folder, the CSV result files of a run with `DEANONYMIZE_IMAGE_PATHS=1`, the image evaluation's logs in `results/test_run_logs/`, and the terminal output of an image run that stops with `✗`. The `results/` folder is
 excluded from Git.
 
 ## Architecture

@@ -22,6 +22,37 @@ match_url_topk = hma_app_url + "/m/lookup_topk"
 match_url_threshold = hma_app_url + "/m/lookup_threshold"
 
 
+# The largest distance of a signal to itself: clip_float distances carry rounding error, clip distances are integers
+SELF_MATCH_THRESHOLD = {"clip_float": 0.001}
+
+
+def wait_until_found(
+    client,
+    signal: str,
+    content_id: str,
+    signal_type: str = "clip_float",
+    timeout: float = 180.0,
+    interval: float = 2.0,
+) -> None:
+    """Block until a lookup of signal returns content_id, the item added last; raise TimeoutError after timeout seconds.
+
+    HMA rebuilds its whole index at once and content IDs are never reused, so every earlier item is then searchable too.
+    """
+    threshold = SELF_MATCH_THRESHOLD.get(signal_type, 0)
+    deadline = time.monotonic() + timeout
+    while True:
+        response = client.match_with_signal_threshold(signal, threshold, signal_type)
+        if response.get("status") == "success":
+            if any(str(m["bank_content_id"]) == content_id for m in response["matches"]):
+                return
+            last = "HMA's index has not caught up"
+        else:
+            last = f"the last lookup failed: {response.get('error')}"
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"Bank item {content_id} was not searchable after {timeout:.0f}s; {last}.")
+        time.sleep(interval)
+
+
 class HMAClient:
     """HTTP calls to a running HMA service and test-environment reset, shared by the image and video evaluations."""
 
@@ -384,11 +415,6 @@ class HMAClient:
             _log_debug(f"Request exception: {str(e)}")
             return {'status': 'failure', 'error': str(e)}
 
-    def get_index_size(self, SIGNAL_TYPE:  str) -> int:
-        resp = requests.get(f"{hma_app_url}/m/index/status", params={"signal_type": SIGNAL_TYPE})
-        index_size = resp.json().get(SIGNAL_TYPE, {}).get("size", 0)
-        return index_size
-
     def setup_bank(self, bank_name):
         """Ensure the bank exists, create if not."""
         if not self.bank_exists(bank_name):
@@ -431,18 +457,6 @@ class HMAClient:
         else:
             _log_info(f"Successfully captured content_id for all {len(files_to_send)} uploads.")
         return content_id_to_image
-
-    def wait_for_index_update(self, expected_size=None, signal_type="clip_float", max_wait=60):
-        """Wait until index contains new signal or until timeout."""
-        _log_info("Waiting for index to update...")
-        for _ in range(max_wait // 5):
-            size = self.get_index_size(signal_type)
-            _log_debug(f"Index size: {size}")
-            if expected_size is None or size >= expected_size:
-                _log_info("Index likely updated.")
-                return
-            time.sleep(5)
-        _log_warning("Timed out waiting for index update.")
 
     def compare_hashes(self, hash1, hash2, signal_type: str) -> dict:
         url = f"{hma_app_url}/m/compare"
@@ -517,9 +531,9 @@ class HMAClient:
                 cur.execute("SELECT lo_unlink(oid) FROM pg_largeobject_metadata;")
                 large_object_count = cur.rowcount
                 
-                # Reset all sequences so IDs start from 1
+                # Reset the sequences so IDs start from 1, except content IDs, which stay unique across
+                # runs so that a stale index entry never shares an ID with a new upload
                 sequences = [
-                    'bank_content_id_seq',
                     'bank_id_seq',
                     'exchange_data_id_seq',
                     'exchange_id_seq',
@@ -565,26 +579,10 @@ class HMAClient:
             _log_error(traceback.format_exc())
             return False
 
-    def cleanup_test_environment(self, signal_type: str | None = None):
-        """
-        Clean up test environment by clearing all database data.
-        This ensures complete isolation - no leftover indexes or data from previous runs.
-        Verifies the signal type index is empty.
-        """
-        signal_type = signal_type or os.getenv("SIGNAL_TYPE", "clip_float")
+    def cleanup_test_environment(self) -> bool:
+        """Clear all of HMA's database data, so that no banks or indexes remain from earlier runs."""
         _log_info("Cleaning up test environment...")
-        
         if self.create_fresh_database():
-            # Wait for HMA to process the changes
-            time.sleep(2)
-            
-            # Verify index is empty
-            index_size = self.get_index_size(signal_type)
-            if index_size == 0:
-                _log_info(f"✓ {signal_type} index is empty")
-            else:
-                _log_warning(f"{signal_type} index size is {index_size}, expected 0")
             return True
-        else:
-            _log_error("Failed to clear database")
-            return False
+        _log_error("Failed to clear database")
+        return False

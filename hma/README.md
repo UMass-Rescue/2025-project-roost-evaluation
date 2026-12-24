@@ -29,6 +29,14 @@ Each run deletes all data in HMA's database, creates a bank, uploads every image
 folder (by default `hma/image/resources/images/`) and then queries HMA with each image, using the
 `clip_float` signal ([Signal types](#signal-types)).
 
+HMA rebuilds its index in the background every 60 seconds, and its lookups load the rebuilt index
+within the next 30 seconds, so uploaded images are not searchable at once. Before the first query
+the run waits until a lookup returns the image uploaded last. With the 31 bundled images on an
+Apple M2 Max and the default CPU build, the wait took approximately 40 to 70 seconds. The run prints
+a line that begins with `✗` and exits with status 1 when the input folder holds no images, when no
+upload returns a content ID, or when the lookup does not return the image within
+`INDEX_WAIT_TIMEOUT` seconds (180 by default).
+
 ```bash
 docker compose run --rm -e BANK_NAME=SMOKE_TEST evaluation   # smoke test: matches each image once
 docker compose run --rm -e EVAL_MODE=test evaluation         # full evaluation: all suites, then the metrics
@@ -113,6 +121,11 @@ A full evaluation (`EVAL_MODE=test`) writes its results to
 | `precision_recall_<signal_type>_results.csv` | Precision, recall and the true-positive, false-positive and false-negative counts at 200 distance thresholds spread over the observed distances |
 | `precision_recall_<signal_type>_curve.png` | The precision-recall curve |
 | `distance_distribution_<signal_type>.png` | Histograms of the distances between images of the same series and of different series |
+
+The mAP is computed from the top-k file and the content ID mapping. When the mapping is missing,
+unreadable or empty, the mAP line prints `✗ Cannot read the content ID mapping` or
+`✗ The content ID mapping ... is not a non-empty JSON object`, no mAP file is written, the other
+metric files are still written, and the exit status is 0.
 
 The precision-recall file and the distance distribution are the inputs for choosing a match
 threshold: the root [README.md](../README.md#run-on-other-data-and-choose-thresholds) explains how.
@@ -200,6 +213,7 @@ variables below belong to the image evaluation; the video evaluation's are liste
 | `MAX_K` | Largest k of the top-k suite | The number of images in the largest series of the labels file, plus one for the query's own match (13 for the bundled images) |
 | `THRESHOLD_MAX` | Largest threshold of the threshold suite | `1.0` for `clip_float`, `100` for `clip` |
 | `THRESHOLD_STEP` | Step of the threshold suite | `0.2` for `clip_float`, `20` for `clip` |
+| `INDEX_WAIT_TIMEOUT` | Seconds to wait until HMA's lookups find the uploaded images before the run exits with status 1 | `180` |
 | `HMA_HOST`, `HMA_PORT` | HMA address. Docker Compose sets `hma-app` and `5100`; the `make` targets set `localhost` and `5005` | `host.docker.internal`, `5005` |
 | `DEANONYMIZE_IMAGE_PATHS` | `1` writes real file paths into the CSV result files instead of anonymous identifiers; this also applies to video paths | anonymization on |
 | `ANON_ID_MAP_FILEPATH` | File that stores the mapping from file paths to anonymous identifiers, read before a run and updated after it | `OUTPUT_DIR/file_to_id_map/anon_id_map.json` |

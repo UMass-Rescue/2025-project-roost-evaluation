@@ -231,6 +231,13 @@ class TestRetrievalMetrics:
             rows = compute_retrieval_pr_curve(results, series, build_image_to_series_map(series), CONTENT_IDS, max_k=2)
             assert [(r["k"], r["precision"], r["recall"]) for r in rows] == [(1, 1.0, 1.0), (2, 0.5, 1.0)]
 
+    def test_map_command_line_refuses_an_empty_content_id_mapping(self, tmp_path):
+        labels, _ = _write_labels_and_pairwise(tmp_path)
+        content_ids = tmp_path / "content_id_to_image.json"
+        content_ids.write_text("{}")
+        with pytest.raises(ValueError, match="not a non-empty JSON object"):
+            map_main(["--labels", labels, "--topk", "t.csv", "--content_id_map", str(content_ids), "--output_csv", "o.csv"])
+
     def test_map_command_line_recomputes_the_topk_map(self, tmp_path):
         labels, _ = _write_labels_and_pairwise(tmp_path)
         topk = _write_topk_csv(tmp_path / "topk.csv", range(1, 6))

@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from requests import RequestException
 
-from hma.hma_client import HMAClient
+from hma.hma_client import HMAClient, wait_until_found
 
 
 def _response(ok=True, status_code=200, json_data=None, text=""):
@@ -257,54 +257,66 @@ class TestMatching:
         assert client.compare_hashes("a", "b", "clip_float")["status"] == "failure"
 
 
-@patch("hma.hma_client.time.sleep")
-@patch("hma.hma_client.requests")
-class TestIndex:
-    def test_get_index_size(self, requests_mock, sleep_mock, client):
-        requests_mock.get.return_value = _response(json_data={"clip_float": {"size": 12}})
-        assert client.get_index_size("clip_float") == 12
-
-    def test_get_index_size_defaults_to_zero(self, requests_mock, sleep_mock, client):
-        requests_mock.get.return_value = _response(json_data={})
-        assert client.get_index_size("clip_float") == 0
-
-    def test_wait_returns_once_expected_size_reached(self, requests_mock, sleep_mock, client):
-        requests_mock.get.side_effect = [
-            _response(json_data={"clip_float": {"size": 1}}),
-            _response(json_data={"clip_float": {"size": 5}}),
-        ]
-        client.wait_for_index_update(expected_size=5, signal_type="clip_float", max_wait=60)
-        assert sleep_mock.call_count == 1
-
-    def test_wait_gives_up_after_max_wait(self, requests_mock, sleep_mock, client):
-        requests_mock.get.return_value = _response(json_data={"clip_float": {"size": 0}})
-        client.wait_for_index_update(expected_size=5, signal_type="clip_float", max_wait=15)
-        assert requests_mock.get.call_count == 3
-
-
 class TestTestEnvironmentReset:
+    def test_create_fresh_database_keeps_content_ids_unique(self, client):
+        # A reused content ID could match a stale index entry and end wait_until_found too early
+        with patch("hma.hma_client.PSYCOPG2_AVAILABLE", True), patch("hma.hma_client.psycopg2", create=True) as pg:
+            pg.connect.return_value.cursor.return_value.rowcount = 0
+            assert client.create_fresh_database() is True
+        statements = [c.args[0] for c in pg.connect.return_value.cursor.return_value.execute.call_args_list]
+        assert any("bank_id_seq" in s for s in statements)
+        assert not any("bank_content_id_seq" in s for s in statements)
+
     def test_create_fresh_database_needs_psycopg2(self, client):
         with patch("hma.hma_client.PSYCOPG2_AVAILABLE", False):
             assert client.create_fresh_database() is False
 
-    def test_cleanup_fails_when_database_clear_fails(self, client):
-        with patch.object(client, "create_fresh_database", return_value=False), patch.object(
-            client, "get_index_size"
-        ) as index_size:
-            assert client.cleanup_test_environment("clip_float") is False
-        index_size.assert_not_called()
+    @pytest.mark.parametrize("cleared", [True, False])
+    def test_cleanup_reports_whether_the_database_was_cleared(self, client, cleared):
+        with patch.object(client, "create_fresh_database", return_value=cleared):
+            assert client.cleanup_test_environment() is cleared
 
-    def test_cleanup_checks_the_given_signal_type_index(self, client):
-        with patch.object(client, "create_fresh_database", return_value=True), patch(
-            "hma.hma_client.time.sleep"
-        ), patch.object(client, "get_index_size", return_value=0) as index_size:
-            assert client.cleanup_test_environment("pdq") is True
-        index_size.assert_called_once_with("pdq")
 
-    def test_cleanup_defaults_signal_type_from_env(self, client, monkeypatch):
-        monkeypatch.setenv("SIGNAL_TYPE", "clip")
-        with patch.object(client, "create_fresh_database", return_value=True), patch(
-            "hma.hma_client.time.sleep"
-        ), patch.object(client, "get_index_size", return_value=3) as index_size:
-            assert client.cleanup_test_environment() is True  # a non-empty index only warns
-        index_size.assert_called_once_with("clip")
+class _Lookups:
+    """A client whose lookups return the given responses in turn."""
+
+    def __init__(self, *responses):
+        self.responses, self.calls = list(responses), []
+
+    def match_with_signal_threshold(self, signal, threshold, signal_type):
+        self.calls.append((signal, threshold, signal_type))
+        return self.responses.pop(0)
+
+
+FOUND = {"status": "success", "matches": [{"bank_content_id": 7, "distance": 0.0}]}
+STALE = {"status": "success", "matches": [{"bank_content_id": 3, "distance": 0.0}]}
+
+
+@patch("hma.hma_client.time.sleep")
+class TestWaitUntilFound:
+    def test_returns_at_once_when_the_item_is_found(self, sleep_mock):
+        lookups = _Lookups(FOUND)
+        wait_until_found(lookups, "sig", "7")
+        assert lookups.calls == [("sig", 0.001, "clip_float")] and not sleep_mock.called
+
+    def test_an_integer_signal_probes_at_distance_zero(self, sleep_mock):
+        lookups = _Lookups(FOUND)
+        wait_until_found(lookups, "sig", "7", signal_type="clip")
+        assert lookups.calls == [("sig", 0, "clip")]
+
+    def test_waits_while_a_stale_index_returns_another_item_or_fails(self, sleep_mock):
+        lookups = _Lookups(STALE, {"status": "failure", "error": "busy"}, FOUND)
+        wait_until_found(lookups, "sig", "7", interval=5)
+        assert len(lookups.calls) == 3 and [c.args for c in sleep_mock.call_args_list] == [(5,), (5,)]
+
+    def test_times_out_when_the_item_never_appears(self, sleep_mock):
+        lookups = _Lookups(*[STALE] * 10)
+        with patch("hma.hma_client.time.monotonic", side_effect=range(0, 100, 10)):
+            with pytest.raises(TimeoutError, match="Bank item 7 was not searchable after 30s; HMA's index has not"):
+                wait_until_found(lookups, "sig", "7", timeout=30)
+
+    def test_a_timeout_names_the_last_lookup_error(self, sleep_mock):
+        lookups = _Lookups(*[{"status": "failure", "error": "status 501"}] * 10)
+        with patch("hma.hma_client.time.monotonic", side_effect=range(0, 100, 10)):
+            with pytest.raises(TimeoutError, match="the last lookup failed: status 501"):
+                wait_until_found(lookups, "sig", "7", timeout=30)

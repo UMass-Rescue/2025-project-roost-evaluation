@@ -5,7 +5,6 @@ CLIP image signal. The videos a query matches are ranked by a score that adds up
 of the query's frames came to one of their frames.
 """
 
-import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -14,7 +13,7 @@ from typing import Callable, Iterable, Mapping, Sequence
 
 import numpy as np
 
-from hma.hma_client import HMAClient
+from hma.hma_client import HMAClient, wait_until_found
 from hma.logging_utils import _log_info, _log_warning
 from hma.video.frames import UnreadableVideoError
 from hma.video.pipeline import PipelineConfig, select_video_frames
@@ -106,22 +105,13 @@ def wait_until_searchable(
 ) -> None:
     """Block until a lookup finds the frame added last, so every frame added before it is searchable too.
 
-    HMA serves lookups from a copy of its index that it refreshes in the background, and the index
-    size it reports can be ahead of that copy, so the size is not enough to know when to look up.
-    Raises TimeoutError if the frame is not found within timeout seconds.
+    Raises TimeoutError if the frame is not found within timeout seconds (see wait_until_found).
     """
     if not index.frames:
         return
     last_id = next(reversed(index.frames))
     probe = encode_signal(index.embeddings[index.frames[last_id].video][-1])
-    deadline = time.monotonic() + timeout
-    while True:
-        response = client.match_with_signal_threshold(probe, 0.001, signal_type)
-        if response.get("status") == "success" and any(str(m["bank_content_id"]) == last_id for m in response["matches"]):
-            return
-        if time.monotonic() >= deadline:
-            raise TimeoutError(f"Frame {last_id} was not searchable after {timeout:.0f}s; HMA's index has not caught up.")
-        time.sleep(interval)
+    wait_until_found(client, probe, last_id, signal_type, timeout, interval)
 
 
 def lookup_frames(

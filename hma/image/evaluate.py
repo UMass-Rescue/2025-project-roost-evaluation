@@ -8,7 +8,8 @@ from pathlib import Path
 from hma.image.series_labels_utils import get_image_files, ensure_labels_file
 from hma.logging_utils import get_logger  # noqa: F401 (re-exported to the tests)
 from hma.logging_utils import setup_logging, get_log_file, _log_debug, _log_info, _log_warning, _log_error
-from hma.hma_client import HMAClient, match_url
+from hma.hma_client import HMAClient, match_url, wait_until_found
+from hma.results_utils import load_content_id_mapping, save_content_id_mapping
 from datetime import datetime
 
 image_input_dir = Path("./hma/image/resources/images")
@@ -22,8 +23,6 @@ SIGNAL_TYPE = os.getenv("SIGNAL_TYPE", "clip_float")
 class Evaluator(HMAClient):
     def match_uploaded_files(self, files_to_send, signal_type: str):
         """Match each uploaded file using batch hashing + per-file lookup."""
-        _log_info("Sleeping 35 seconds to allow in-memory index cache to refresh...")
-        time.sleep(35)
         batch_size = int(os.getenv("HASH_BATCH_SIZE", "32"))
         _log_info(f"Batch hashing {len(files_to_send)} files for matching (batch_size={batch_size})...")
         batch_results = self.hash_local_content_batch(files_to_send, signal_type=signal_type, batch_size=batch_size)
@@ -51,6 +50,38 @@ class Evaluator(HMAClient):
             except RequestException as e:
                 match_resp = {'status': 'failure', 'error': str(e)}
             _log_debug(json.dumps(match_resp, indent=2))
+
+
+def upload_and_wait(evaluator: Evaluator, bank_name: str) -> list:
+    """Upload the images to bank_name, save their content IDs and wait until HMA's lookups find them.
+
+    Exits with status 1 when there are no images, no upload returns a content ID or the images do not become
+    searchable within INDEX_WAIT_TIMEOUT seconds.
+    """
+    image_dir = Path(os.environ.get("IMAGE_INPUT_DIR", str(image_input_dir)))
+    files_to_send = get_image_files(image_dir)
+    try:
+        if not files_to_send:
+            raise RuntimeError(f"No images found in {image_dir}.")
+        print(f"Uploading {len(files_to_send)} images to bank...")
+        content_id_to_image = evaluator.upload_files_to_bank(files_to_send, bank_name)
+        if not content_id_to_image:
+            raise RuntimeError("No upload returned a content ID, so the matches cannot be mapped back to images.")
+        content_id_map_file = save_content_id_mapping(content_id_to_image, SIGNAL_TYPE)
+        _log_info(f"Saved content_id mapping to {content_id_map_file} ({len(content_id_to_image)} entries)")
+        content_id, path = next(reversed(content_id_to_image.items()))
+        (hashed,) = evaluator.hash_local_content_batch([path], signal_type=SIGNAL_TYPE)
+        if not isinstance(hashed, dict) or SIGNAL_TYPE not in hashed:
+            raise RuntimeError(f"Could not hash {path} to check that HMA's index is searchable: {hashed}")
+        _log_info("Waiting until HMA's lookups find the uploaded images...")
+        timeout = float(os.getenv("INDEX_WAIT_TIMEOUT") or 180)
+        wait_until_found(evaluator, hashed[SIGNAL_TYPE], content_id, SIGNAL_TYPE, timeout)
+    except (RuntimeError, TimeoutError) as e:
+        print(f"✗ {e}")
+        _log_error(str(e))
+        sys.exit(1)
+    _log_info("HMA's lookups find the uploaded images.")
+    return files_to_send
 
 
 def resolve_labels_path() -> Path:
@@ -102,19 +133,11 @@ def calculate_metrics(results_dir):
     if not retrieval_csv:
         _log_warning(f"No retrieval results found (topk or threshold) for {SIGNAL_TYPE}")
     else:
-        # Load content_id -> image mapping from saved file (created during upload)
-        from hma.results_utils import load_content_id_mapping
-        content_id_to_image = load_content_id_mapping(results_dir, SIGNAL_TYPE)
-        
-        if content_id_to_image:
-            _log_info(f"Loaded content_id mapping ({len(content_id_to_image)} entries)")
-        else:
-            _log_warning("Content ID mapping file not found or empty. MAP calculation may be inaccurate.")
-            content_id_to_image = {}
-        
         try:
             _log_info(f"Computing MAP@k from {result_type} retrieval results for {SIGNAL_TYPE}...")
             print(f"  MAP@k ({result_type}) for {SIGNAL_TYPE}...", end=" ", flush=True)
+            # Without the content IDs saved at upload, no match maps back to an image
+            content_id_to_image = load_content_id_mapping(results_dir, SIGNAL_TYPE)
             compute_map_from_retrieval_csv(
                 str(retrieval_csv),
                 str(labels_path),
@@ -200,23 +223,7 @@ def run_all_tests():
     if not evaluator.setup_bank(BANK_NAME):
         _log_error("Failed to setup bank. Exiting.")
         return
-    
-    image_dir = Path(os.environ.get("IMAGE_INPUT_DIR", str(image_input_dir)))
-    files_to_send = get_image_files(image_dir)
-    print(f"Uploading {len(files_to_send)} images to bank...")
-    content_id_to_image = evaluator.upload_files_to_bank(files_to_send, BANK_NAME)
-    
-    # Save content_id -> image_path mapping to results directory for later use in metrics
-    from hma.results_utils import save_content_id_mapping
-    content_id_map_file = save_content_id_mapping(content_id_to_image, SIGNAL_TYPE)
-    _log_info(f"Saved content_id mapping to {content_id_map_file} ({len(content_id_to_image)} entries)")
-    
-    # Wait for index to update (longer timeout for large datasets)
-    index_size_before = evaluator.get_index_size(SIGNAL_TYPE)
-    expected_size = index_size_before + len(files_to_send)
-    max_wait = 180 if len(files_to_send) > 100 else 60  # 3 min for large datasets, 1 min for small
-    evaluator.wait_for_index_update(expected_size, SIGNAL_TYPE, max_wait=max_wait)
-    _log_info(f"{SIGNAL_TYPE} index updated. Current size: {evaluator.get_index_size(SIGNAL_TYPE)}")
+    upload_and_wait(evaluator, BANK_NAME)
     
     test_dir = os.path.join(os.path.dirname(__file__), "tests")
     test_files = [f for f in os.listdir(test_dir) if f.endswith("_test.py")]
@@ -287,21 +294,8 @@ def main():
         BANK_NAME = os.getenv("BANK_NAME", "TEST_BANK_DATA")
         if not evaluator.setup_bank(BANK_NAME):
             return
-
-        image_dir = Path(os.environ.get("IMAGE_INPUT_DIR", str(image_input_dir)))
-        files_to_send = get_image_files(image_dir)
-        print(f"Uploading {len(files_to_send)} files...")
-        content_id_to_image = evaluator.upload_files_to_bank(files_to_send, BANK_NAME)
-        
-        # Save content_id -> image_path mapping
-        from hma.results_utils import save_content_id_mapping
-        content_id_map_file = save_content_id_mapping(content_id_to_image, SIGNAL_TYPE)
-        _log_info(f"Saved content_id mapping to {content_id_map_file} ({len(content_id_to_image)} entries)")
-        
+        files_to_send = upload_and_wait(evaluator, BANK_NAME)
         _log_info(f"Testing signal_type={SIGNAL_TYPE}")
-        index_size_before = evaluator.get_index_size(SIGNAL_TYPE)
-        expected_size = index_size_before + len(files_to_send)
-        evaluator.wait_for_index_update(expected_size, SIGNAL_TYPE)
         evaluator.match_uploaded_files(files_to_send, SIGNAL_TYPE)
         
         print(f"✓ Smoke test completed. Logs: {get_log_file()}")

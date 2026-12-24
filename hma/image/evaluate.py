@@ -1,6 +1,5 @@
 import os
 import sys
-import requests
 from requests import RequestException
 import json
 import time
@@ -10,7 +9,7 @@ from hma.metrics.common import missing_images, validate_series_metadata_exists
 from hma.series_labels_utils import relative_name
 from hma.logging_utils import get_logger, _log_warning  # noqa: F401 (re-exported to the tests and suites)
 from hma.logging_utils import setup_logging, get_log_file, _log_debug, _log_info, _log_error
-from hma.hma_client import HMAClient, match_url, wait_until_found
+from hma.hma_client import HMAClient, hma_request, match_url, wait_until_found
 from hma.results_utils import get_results_dir, load_content_id_mapping, save_content_id_mapping
 from datetime import datetime
 
@@ -40,7 +39,7 @@ class Evaluator(HMAClient):
                 'signal': signal
             }
             try:
-                response = requests.post(match_url, json=data)
+                response = hma_request("post", match_url, json=data)
                 if response.ok:
                     match_resp = {
                         'status': 'success',

@@ -2,7 +2,7 @@ import os
 import json
 import time
 import requests
-from requests import RequestException
+from requests import RequestException, Timeout
 from hma.logging_utils import _log_debug, _log_info, _log_warning, _log_error
 
 # Try to import psycopg2 for database access (optional)
@@ -20,6 +20,36 @@ hash_batch_url = hma_app_url + "/h/hash/batch"
 match_url = hma_app_url + "/m/lookup"
 match_url_topk = hma_app_url + "/m/lookup_topk"
 match_url_threshold = hma_app_url + "/m/lookup_threshold"
+
+
+# Seconds to wait for HMA's answer to one request: calls that hash images, which take longest on CPU, get the
+# HMA_HASH_TIMEOUT limit, all other calls the HMA_TIMEOUT limit
+TIMEOUT_DEFAULTS = {"HMA_TIMEOUT": 60.0, "HMA_HASH_TIMEOUT": 300.0}
+
+
+def timeout_seconds(setting: str) -> float:
+    """The limit that setting (HMA_TIMEOUT or HMA_HASH_TIMEOUT) gives, in seconds; ValueError unless a positive number."""
+    value = os.getenv(setting, "").strip() or TIMEOUT_DEFAULTS[setting]
+    try:
+        seconds = float(value)
+    except ValueError:
+        seconds = 0.0
+    if seconds <= 0:
+        raise ValueError(f"{setting} must be a positive number of seconds, not {value!r}.")
+    return seconds
+
+
+def hma_request(method: str, url: str, hashing: bool = False, **kwargs):
+    """Send one request to HMA (method get, post or delete) with its time limit.
+
+    On a timeout, raises requests.Timeout with a message that names the setting that gave the limit.
+    """
+    setting = "HMA_HASH_TIMEOUT" if hashing else "HMA_TIMEOUT"
+    seconds = timeout_seconds(setting)
+    try:
+        return getattr(requests, method)(url, timeout=seconds, **kwargs)
+    except Timeout as e:
+        raise Timeout(f"HMA did not answer {url} within {seconds:g} seconds ({setting}).") from e
 
 
 # The largest distance of a signal to itself: clip_float distances carry rounding error, clip distances are integers
@@ -59,7 +89,7 @@ class HMAClient:
     def bank_exists(self,bank_name: str) -> bool:
         """Check if a bank exists by making API call to HMA."""
         try:
-            response = requests.get(f"{hma_app_url}/c/bank/{bank_name}")
+            response = hma_request("get", f"{hma_app_url}/c/bank/{bank_name}")
             if response.ok:
                 _log_debug(f"Bank {bank_name} exists")
                 return True
@@ -81,7 +111,8 @@ class HMAClient:
         Returns True if bank was created successfully, False otherwise.
         """
         try:
-            create_response = requests.post(
+            create_response = hma_request(
+                "post",
                 f"{hma_app_url}/c/banks",
                 json={
                     "name": bank_name,
@@ -108,7 +139,7 @@ class HMAClient:
 
             with open(file_path, 'rb') as f:
                 files = {'photo': (filename, f)}
-                response = requests.post(f"{hma_app_url}/c/bank/{bank_name}/content", files=files)
+                response = hma_request("post", f"{hma_app_url}/c/bank/{bank_name}/content", hashing=True, files=files)
                 if response.ok:
                     _log_debug(f"Successfully added {filename} to bank {bank_name}")
                     # Try to parse JSON response to extract content_id
@@ -144,7 +175,7 @@ class HMAClient:
         with open(file_path, 'rb') as f:
             files = {'photo': (filename, f)}
             try:
-                response = requests.post(hash_url, files=files)
+                response = hma_request("post", hash_url, hashing=True, files=files)
                 if response.ok:
                     return response.json()
                 else:
@@ -180,7 +211,7 @@ class HMAClient:
                 if signal_type:
                     params['signal_type'] = signal_type
 
-                response = requests.post(hash_batch_url, files=files_payload, params=params)
+                response = hma_request("post", hash_batch_url, hashing=True, files=files_payload, params=params)
                 if response.ok:
                     batch_results = response.json()
                     if isinstance(batch_results, list) and len(batch_results) == len(batch):
@@ -193,6 +224,10 @@ class HMAClient:
                     _log_warning(f"Batch hash failed ({response.status_code}), falling back to individual hashing")
                     for fp in batch:
                         all_results.append(self.hash_local_content(fp))
+            except Timeout as e:
+                # HMA is still hashing the abandoned batch, so hashing its files one by one would only wait again
+                _log_warning(f"Batch hash timed out: {e}")
+                all_results.extend({'success': False, 'status_code': 500, 'error': str(e)} for _ in batch)
             except RequestException as e:
                 _log_warning(f"Batch hash request exception: {e}, falling back to individual hashing")
                 for fp in batch:
@@ -210,7 +245,7 @@ class HMAClient:
         """
         files = [("photo", (f"{i}.jpg", image)) for i, image in enumerate(images)]
         try:
-            response = requests.post(hash_batch_url, files=files, params={"signal_type": signal_type})
+            response = hma_request("post", hash_batch_url, hashing=True, files=files, params={"signal_type": signal_type})
         except RequestException as e:
             raise RuntimeError(f"Hashing request failed: {e}") from e
         if not response.ok:
@@ -228,7 +263,7 @@ class HMAClient:
     def add_signal_to_bank(self, bank_name: str, signal_type: str, signal: str) -> str | None:
         """Add an already computed signal to a bank. Returns the new bank content id, or None on failure."""
         try:
-            response = requests.post(f"{hma_app_url}/c/bank/{bank_name}/signal", json={signal_type: signal})
+            response = hma_request("post", f"{hma_app_url}/c/bank/{bank_name}/signal", json={signal_type: signal})
         except RequestException as e:
             _log_error(f"Request exception while adding a signal to bank {bank_name}: {e}")
             return None
@@ -246,7 +281,7 @@ class HMAClient:
             'k': k
         }
         try:
-            response = requests.post(match_url_topk, json=data)
+            response = hma_request("post", match_url_topk, json=data)
             if response.ok:
                 result = response.json()
                 return {
@@ -274,7 +309,7 @@ class HMAClient:
             'threshold': threshold
         }
         try:
-            response = requests.post(match_url_threshold, json=data)
+            response = hma_request("post", match_url_threshold, json=data)
             if response.ok:
                 result = response.json()
                 return {
@@ -313,7 +348,7 @@ class HMAClient:
         }
 
         try:
-            response = requests.post(f"{match_url}", json=data)
+            response = hma_request("post", f"{match_url}", json=data)
             if response.ok:
                 result = response.json()
                 #print(json.dumps(result, indent=2))
@@ -356,7 +391,7 @@ class HMAClient:
         }
 
         try:
-            response = requests.post(f"{match_url_topk}", json=data)
+            response = hma_request("post", f"{match_url_topk}", json=data)
             if response.ok:
                 result = response.json()
                 return {
@@ -397,7 +432,7 @@ class HMAClient:
         }
 
         try:
-            response = requests.post(f"{match_url_threshold}", json=data)
+            response = hma_request("post", f"{match_url_threshold}", json=data)
             if response.ok:
                 result = response.json()
                 return {
@@ -429,7 +464,7 @@ class HMAClient:
     def delete_bank(self, bank_name):
         """Delete a bank from HMA."""
         try:
-            response = requests.delete(f"{hma_app_url}/c/bank/{bank_name}")
+            response = hma_request("delete", f"{hma_app_url}/c/bank/{bank_name}")
             if response.ok:
                 _log_info(f"Deleted bank {bank_name}")
                 return True
@@ -473,7 +508,7 @@ class HMAClient:
         }
 
         try:
-            response = requests.post(url, headers=headers, json=data)
+            response = hma_request("post", url, headers=headers, json=data)
             if response.ok:
                 return {
                     "status": "success",

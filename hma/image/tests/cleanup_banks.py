@@ -1,11 +1,9 @@
 import requests
-import os
 
-hma_host = os.getenv("HMA_HOST", "host.docker.internal")
-hma_port = os.getenv("HMA_PORT", "5005")
-HMA_API_URL = f"http://{hma_host}:{hma_port}"
-BANKS_ENDPOINT = f"{HMA_API_URL}/c/banks"
-BANK_DELETE_ENDPOINT = f"{HMA_API_URL}/c/bank"
+from hma.hma_client import hma_app_url, hma_request
+
+BANKS_ENDPOINT = f"{hma_app_url}/c/banks"
+BANK_DELETE_ENDPOINT = f"{hma_app_url}/c/bank"
 
 # Banks to preserve
 PROTECTED_BANKS = {"TEST_BANK_DATA"}
@@ -13,7 +11,7 @@ PROTECTED_BANKS = {"TEST_BANK_DATA"}
 def list_banks():
     """List all bank names."""
     try:
-        resp = requests.get(BANKS_ENDPOINT)
+        resp = hma_request("get", BANKS_ENDPOINT)
         if resp.ok:
             banks = resp.json()
             return [bank["name"] for bank in banks]
@@ -27,7 +25,7 @@ def list_banks():
 def delete_bank(bank_name):
     """Delete a specific bank by name."""
     try:
-        resp = requests.delete(f"{BANK_DELETE_ENDPOINT}/{bank_name}")
+        resp = hma_request("delete", f"{BANK_DELETE_ENDPOINT}/{bank_name}")
         if resp.ok:
             print(f"[INFO] Deleted bank: {bank_name}")
             return True

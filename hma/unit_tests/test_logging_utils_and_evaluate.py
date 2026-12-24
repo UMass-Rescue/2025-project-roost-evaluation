@@ -420,7 +420,7 @@ def test_smoke_matching_names_the_files_it_could_not_hash_or_look_up(image_folde
     evaluator = evaluate.Evaluator()
     monkeypatch.setattr(evaluator, "hash_local_content_batch",
                         lambda paths, **kwargs: [{}, {"clip_float": "sig"}, {"clip_float": "sig"}])
-    monkeypatch.setattr(evaluate.requests, "post", lambda *args, **kwargs: _Response())
+    monkeypatch.setattr("hma.hma_client.requests.post", lambda *args, **kwargs: _Response())
     files = [str(image_folder / name) for name in ("a.jpg", "s/b.jpg", "unlabeled.jpg")]
     with pytest.raises(RuntimeError, match="3 of 3 files could not be hashed or looked up, for example a.jpg;"):
         evaluator.match_uploaded_files(files, "clip_float")

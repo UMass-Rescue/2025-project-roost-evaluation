@@ -102,7 +102,10 @@ found, which counts against the result. In Pairwise it is as far from every vide
 | `VIDEO_DISTANCE_MAX`, `VIDEO_DISTANCE_STEP` | The frame distances the Match suite reports: step, 2 x step, ... up to the maximum | `0.30`, `0.05` |
 | `MAX_WORKERS` | Parallel lookups | `8` |
 
-The frame selection has its own variables, in [FRAME_SELECTION.md](FRAME_SELECTION.md).
+The frame selection has its own variables, in [FRAME_SELECTION.md](FRAME_SELECTION.md). The HMA
+address and the time limits for HMA's answers (`HMA_HOST`, `HMA_PORT`, `HMA_TIMEOUT`,
+`HMA_HASH_TIMEOUT`) are shared with the image evaluation and listed in
+[hma/README.md](../../README.md#environment-variables).
 
 ## Indexing and matching
 

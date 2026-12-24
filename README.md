@@ -50,10 +50,9 @@ several photographs of the same person, or consecutive clips of one video.
 
 - Docker with Docker Compose v2
 - Git
-- Python 3.12, 3.13 or 3.14, only for the `make` targets, which run on the host in a local virtual
-  environment (`.venv/`). On Python 3.14, `make create-env` compiles numpy from source, which
-  requires a C and C++ compiler and the Python development headers
-  ([Pinned dependencies](hma/README.md#pinned-dependencies)).
+- Python 3.13, only for the `make` targets, which run on the host in a local virtual environment
+  (`.venv/`). The targets use `python3.13`, or the interpreter that the `PYTHON` variable names, and
+  stop when that interpreter, or the interpreter of an existing `.venv/`, is another version.
 - Optional: an NVIDIA GPU for faster hashing; [hma/GPU_SETUP.md](hma/GPU_SETUP.md) describes the
   setup. The default is CPU.
 

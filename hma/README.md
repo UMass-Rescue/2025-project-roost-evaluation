@@ -232,16 +232,10 @@ platform of the machine that runs it. Builds for different platforms or `PYTORCH
 compute embeddings that differ in floating-point rounding.
 
 - [constraints.txt](../constraints.txt) holds the versions of the evaluation image, and of the local
-  environment that `make create-env` creates. CI runs Python 3.13; the installation and the unit
-  tests were also run on Python 3.12 and 3.14. Python 3.11 and earlier are not supported, because
-  scipy 1.18 and contourpy 1.4 require Python 3.12 or later.
+  environment that `make create-env` creates. The `make` targets support Python 3.13 only, the
+  version that CI and the evaluation image use.
   [requirements.txt](../requirements.txt) lists the direct dependencies and the version ranges they
-  must stay in. `opencv-python-headless` 4.12 requires numpy below 2.3, and those numpy releases
-  publish no wheels for Python 3.14, so on Python 3.14 pip compiles numpy from source; this requires
-  a C and C++ compiler and the Python development headers (on macOS, the Xcode Command Line Tools)
-  and takes approximately 40 seconds on an Apple M2 Max.
-  [#54](https://github.com/UMass-Rescue/2025-project-roost-evaluation/issues/54) tracks the OpenCV
-  limit; lifting it removes the source build. CI fails when the packages installed in the evaluation image differ from those
+  must stay in. CI fails when the packages installed in the evaluation image differ from those
   listed in constraints.txt.
 - [constraints-hma.txt](constraints-hma.txt) holds the versions of the HMA image, other than
   OpenMediaMatch and the CLIP extension, which are built from their pinned commits. torch and

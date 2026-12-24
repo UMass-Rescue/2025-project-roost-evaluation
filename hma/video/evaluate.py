@@ -191,10 +191,10 @@ def _pairwise_suite(data: _Data) -> None:
         str(data.results_dir / f"precision_recall_{SIGNAL_TYPE}_curve.png"),
         SIGNAL_TYPE,
     )
-    compute_distance_distribution_from_labeled(
+    same, diff = compute_distance_distribution_from_labeled(
         labeled, str(data.results_dir / f"distance_distribution_{SIGNAL_TYPE}.png"), SIGNAL_TYPE
     )
-    print(f"  Pairwise: {len(pairs)} video pairs")
+    print(f"  Pairwise: {len(pairs)} video pairs ({len(same)} same-series and {len(diff)} different-series)")
 
 
 def run(video_dir: Path, bank_name: str, config: EvaluationConfig) -> dict:

@@ -1,57 +1,44 @@
 # 2025 Project Roost Evaluation
 
-Reproducible evaluations of the detection features that the UMass Rescue Lab contributes to
-ROOST's Coop review console: semantic hashing of images and videos, and the Sentinel grooming
-detector.
+This repository measures how well the detection features that the UMass Rescue Lab contributes to
+Coop perform on labeled data. [ROOST](https://roost.tools/) (Robust Open Online Safety Tools) is a
+global, independent nonprofit that builds open source online safety tools as a public good; Coop is
+its review console, in which trust-and-safety teams review content flagged by people and by
+automated tools. The lab, a computer science research group at the University of Massachusetts
+Amherst that works to rescue children from internet-based victimization, maintains the repository.
+It is written for trust-and-safety engineers who run Coop, or plan to, and need to know how these
+features perform on their own content.
 
-## Overview
-
-**Who.** The UMass Rescue Lab, a computer science research group at the University of
-Massachusetts Amherst that works to rescue children from internet-based victimization, maintains
-this repository. [ROOST](https://roost.tools/) (Robust Open Online Safety Tools) is a global,
-independent nonprofit that builds open source online safety tools as a public good, among them
-Coop, a review console in which trust-and-safety teams review content flagged by people and by
-automated tools. The repository is written for trust-and-safety engineers who run Coop, or plan
-to, and need to know how well its detection features perform on their own content.
-
-**What.** The lab contributes three detection features to Coop, and this repository evaluates
-each of them against labeled data:
+Three features are evaluated:
 
 - **Image matching.** Meta's Hasher-Matcher-Actioner (HMA) compares content with banks of known
   content. The lab's CLIP extension adds semantic hashing (the `clip_float` signal), which matches
   images that show similar content, not only near-identical copies.
-- **Video matching.** The same CLIP signal applied to representative frames chosen from each video.
+- **Video matching.** The same CLIP signal, applied to representative frames of each video.
 - **Sentinel.** A detector that scores how closely a conversation resembles known examples of
   grooming.
 
-Each evaluation loads a labeled dataset into the service and queries the service with it. The
-image and video evaluations report precision, recall, mean average precision (mAP) and distance
-distributions across a range of distance thresholds; the Sentinel evaluation reports precision and
-recall across a range of score thresholds.
+Each evaluation loads a labeled dataset into its service (HMA or Sentinel), queries the service with
+it, and reports precision and recall across a range of thresholds; the image and video evaluations
+also report mean average precision (mAP) and distance distributions. The evaluations are run before
+a feature is relied on, when choosing the thresholds of a deployment, and after a change to a model,
+a setting or a dataset. Every component runs locally in Docker Compose, so no evaluated content
+leaves the machine; HMA and Sentinel are built from pinned commits of
+[ThreatExchange](https://github.com/facebook/ThreatExchange) and
+[sentinel-api](https://github.com/UMass-Rescue/sentinel-api).
 
-**When.** The evaluations are run before a feature is relied on, to measure its limitations on
-content similar to the content it will process; when choosing the thresholds to configure for a
-deployment; and after a change to a model, a setting or a dataset, to compare the results with an
-earlier run.
-
-**Where.** All components run locally in Docker Compose: the evaluation scripts, an HMA service
-built from a pinned commit of Meta's [ThreatExchange](https://github.com/facebook/ThreatExchange)
-repository, and a Sentinel service built from a pinned commit of
-[sentinel-api](https://github.com/UMass-Rescue/sentinel-api). No evaluated content leaves the
-machine.
-
-**Why.** Machine-learning detectors make errors, and in child-safety work both kinds of error are
-costly: a missed match leaves harmful content in place, and a false match sends harmless content to
-a human reviewer. The lab publishes an evaluation of every feature it contributes, on publicly
-available data wherever the data permit it, so that users understand the limitations of these tools
-before relying on them, and so that performance can be tracked across releases.
+Machine-learning detectors make errors, and in child-safety work both kinds of error are costly: a
+missed match leaves harmful content in place, and a false match sends harmless content to a human
+reviewer. The lab publishes these evaluations, on publicly available data wherever the data permit
+it, so that users know the limitations of each feature before relying on it and can track its
+performance across releases.
 
 ## Datasets
 
 | Evaluation | Dataset | How to obtain it |
 | --- | --- | --- |
 | Image | 30 test images in 4 series | Included in [hma/image/resources/](hma/image/resources/); [NOTICE](NOTICE) lists their sources. |
-| Video | [video-series-dataset](https://github.com/UMass-Rescue/video-series-dataset): 398 clips of 3 seconds in 100 series, cut from Meta's SA-V dataset | `make fetch-video-dataset` (approximately 550 MB). |
+| Video | [video-series-dataset](https://github.com/UMass-Rescue/video-series-dataset): 398 clips of 3 seconds in 100 series, cut from Meta's SA-V dataset | `make fetch-video-dataset` (a download of approximately 550 MB, which takes approximately 1.1 GB on disk, because Git keeps a second copy of the files in the dataset's `.git/` folder). |
 | Sentinel | Synthetic grooming conversations | Access is granted on request from the ROOST team ([roost.tools](https://roost.tools/)). Place the dataset folder inside `sentinel/dataset/`, or set `SENTINEL_DATASET_DIR` to the folder that contains its `labeled_conversations.csv`. |
 
 A *series* is a group of items that the service is expected to match with each other, for example
@@ -98,17 +85,16 @@ running when the services are ready.
 ```bash
 docker compose run --rm evaluation python hma/video/smoke_test.py  # video, on 12 generated clips
 docker compose run --rm -e BANK_NAME=SMOKE_TEST evaluation         # image
-docker compose run --rm evaluation python sentinel/evaluate.py     # Sentinel, with the dataset
-```
-
-Without the Sentinel dataset, the Sentinel smoke test runs against the placeholder fixture of the
-unit tests. This checks that the service creates banks and returns a score; the score has no
-meaning for evaluation.
-
-```bash
 docker compose run --rm -e SENTINEL_DATASET_DIR=/build/sentinel/tests/fixtures/fake_dataset \
-  evaluation python sentinel/evaluate.py
+  evaluation python sentinel/evaluate.py                           # Sentinel, on a placeholder dataset
 ```
+
+The Sentinel smoke test above runs against the placeholder dataset of the unit tests, because the
+Sentinel dataset is not part of the repository ([Datasets](#datasets)). It checks that the service
+creates banks and returns a score; the score has no meaning for evaluation. With the Sentinel
+dataset in place, the same check runs on it with
+`docker compose run --rm evaluation python sentinel/evaluate.py`
+([sentinel/README.md](sentinel/README.md#run-the-evaluation)).
 
 Each smoke test ends with a line that starts with `✓`, for example
 `✓ Video smoke test passed: 12 videos, 24 frames`. The image and video evaluations write results to
@@ -132,17 +118,16 @@ Results on the datasets listed above indicate how a feature behaves; they do not
 behavior on other content. To measure a feature on the content of a particular deployment, point an
 evaluation at a labeled sample of that content:
 
-| Evaluation | Input settings | Result file to read | Threshold it informs |
+| Evaluation | Input setting | Result file to read | Threshold it informs |
 | --- | --- | --- | --- |
-| Image | `IMAGE_INPUT_DIR`: a folder of images with one subfolder per series, or a folder of images together with `LABELS_PATH`, a JSON file that groups them into series ([details](hma/README.md#run-on-other-images)). A run on a folder without series writes the matches and distances but no metrics. | `match_precision_recall_clip_float_results.csv` (HMA's lookups at each threshold from 0 to 0.5 in steps of 0.05 by default); without series, the matched pairs in `threshold_matches_clip_float.csv` | The cosine distance at or below which two images match (`clip_float`; the CLIP extension's default is 0.10) |
-| Video | `VIDEO_INPUT_DIR`: a folder with one subfolder per series; a video alone in a subfolder, or directly in the folder, belongs to no series: a match between it and a video of a series counts as wrong, and a pair of two such videos is not counted. | `match_precision_recall_clip_float_results.csv` | The cosine distance at or below which a frame of one video matches a frame of another (reported from 0.05 to 0.30 in steps of 0.05 by default) |
-| Sentinel | `SENTINEL_DATASET_DIR`: a dataset with a `labeled_conversations.csv` manifest ([format](sentinel/README.md#the-dataset)). | `precision_recall_results.csv` | The `rare_class_affinity_score` at or above which a conversation is flagged |
+| Image | `IMAGE_INPUT_DIR`: a folder with one subfolder per series, or a folder of images grouped into series by the labels file named in `LABELS_PATH` ([details](hma/README.md#run-on-other-images)) | `match_precision_recall_clip_float_results.csv`; for a folder without series, `threshold_matches_clip_float.csv` | The cosine distance at or below which two images match (the CLIP extension's default is 0.10) |
+| Video | `VIDEO_INPUT_DIR`: a folder with one subfolder per series ([details](hma/video/docs/EVALUATION_DESCRIPTION.md#the-suites)) | `match_precision_recall_clip_float_results.csv` | The cosine distance at or below which two frames match (the evaluation's default frame distance is 0.10) |
+| Sentinel | `SENTINEL_DATASET_DIR`: a dataset with a `labeled_conversations.csv` manifest ([format](sentinel/README.md#the-dataset)) | `precision_recall_results.csv` | The `rare_class_affinity_score` at or above which a conversation is flagged |
 
-When an evaluation runs in Docker, the repository folder is mounted at `/build`: the input folders
-must lie inside the repository folder, and the settings must give their paths under `/build`. Git
-excludes the `data/` folder of the repository, so input folders placed there, for example
-`data/my_images/` with the setting `IMAGE_INPUT_DIR=/build/data/my_images`, are not staged by
-`git add` and therefore not committed by mistake.
+When an evaluation runs in Docker, the repository folder is mounted at `/build`, so the input folder
+must lie inside the repository folder, and the input setting must give the folder's path under
+`/build`. Git excludes the `data/` folder of the repository, so a folder such as `data/my_images/`
+(`IMAGE_INPUT_DIR=/build/data/my_images`) is not committed by mistake.
 
 Each precision-recall file lists, for every threshold, the counts of true positives, false
 positives and false negatives together with precision and recall. A stricter threshold (a smaller
@@ -151,12 +136,10 @@ ones; the threshold to configure depends on the cost of each kind of error in th
 For Sentinel, comparing runs with different `SENTINEL_SCORE_TOP_K` values also informs the `top_k`
 scoring parameter ([sentinel/README.md](sentinel/README.md)).
 
-The CSV result files replace file paths with anonymous identifiers by default
-(`DEANONYMIZE_IMAGE_PATHS=1` turns this off). The following files contain the file paths (for
-images, relative to the image folder) and are not to be shared: the mapping file
-`results/file_to_id_map/anon_id_map.json`, the `content_id_to_*.json` and `series_labels.json`
-files in each results folder, the CSV result files of a run with `DEANONYMIZE_IMAGE_PATHS=1`, the image evaluation's logs in `results/test_run_logs/`, and the terminal output of an image run that stops with `✗`. The `results/` folder is
-excluded from Git.
+The CSV result files replace file paths with anonymous identifiers by default. The other files in
+`results/` and the terminal output of an image run that stops with `✗` can contain the file paths of
+the evaluated images and videos and are not to be shared
+([full list](hma/README.md#environment-variables)). Git excludes the `results/` folder.
 
 ## Architecture
 
@@ -170,22 +153,20 @@ flowchart LR
     E --> R["results/<br/>metrics, plots and logs"]
 ```
 
-- **evaluation** runs the evaluation scripts. One image, built from the root
-  [Dockerfile](Dockerfile), serves all three evaluations, and the repository is mounted into it at
-  `/build`. Before each image or video run it connects to **hma-postgresql** directly and deletes
-  all data in HMA's database.
-- **hma-app** is HMA, built by [hma/Dockerfile.hma](hma/Dockerfile.hma) from pinned commits of
-  ThreatExchange and the CLIP extension, with a patch that adds the top-k and threshold lookup
-  endpoints the evaluations use ([hma/resources/patches/](hma/resources/patches/)). It stores banks and hashes in **hma-postgresql**. The database schema belongs to
-  HMA and is created by HMA's own migrations (the `hma-migrations` service); this repository adds
-  no tables.
-- **sentinel-app** is the Sentinel API, built from a pinned sentinel-api commit. It shares the
-  `sentinel-data` volume with **evaluation**, because Sentinel reads bank-creation input from
-  folders rather than from uploaded files.
+- **evaluation** runs the scripts of all three evaluations in one image, built from the root
+  [Dockerfile](Dockerfile), with the repository mounted at `/build`. Before each image or video run,
+  it deletes all data in HMA's database.
+- **hma-app** is HMA with the CLIP extension and a patch that adds the top-k and threshold lookups
+  that the evaluations use ([hma/Dockerfile.hma](hma/Dockerfile.hma),
+  [hma/resources/patches/](hma/resources/patches/)).
+  HMA's own migrations (the `hma-migrations` service) create its tables in **hma-postgresql**; this
+  repository adds none.
+- **sentinel-app** is the Sentinel API. It reads bank-creation input from folders, so it shares the
+  `sentinel-data` volume with **evaluation**.
 
-The HMA and Sentinel evaluations are kept separate because they evaluate different kinds of data
-with different metrics: retrieval and distance metrics for HMA, and classification metrics for
-Sentinel. Their code and documentation are in [hma/](hma/) and [sentinel/](sentinel/).
+The HMA and Sentinel evaluations use different kinds of data and different metrics (retrieval and
+distance metrics for HMA, classification metrics for Sentinel), so their code and documentation are
+kept separate, in [hma/](hma/) and [sentinel/](sentinel/).
 
 ## Interfaces
 
@@ -235,8 +216,13 @@ docker compose logs | grep -i error        # errors from all services
 ```bash
 docker compose down                        # stop the services
 docker compose down -v                     # also delete the HMA database and the Sentinel volume
+docker compose down -v --rmi local         # also delete the images built for these services
 docker network rm shared-hma-network       # remove the network
 ```
+
+The HMA image alone takes approximately 2.8 GB of disk space with the default CPU build on an Apple
+M2 Max. `--rmi local` keeps the PostgreSQL image, which Docker
+Compose downloads rather than builds.
 
 Delete the `results/` folder to remove the evaluation outputs, and
 `hma/video/resources/video-series-dataset/` to remove the video dataset.

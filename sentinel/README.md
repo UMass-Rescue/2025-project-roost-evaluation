@@ -93,7 +93,8 @@ docker compose run --rm -e EVAL_MODE=test evaluation python sentinel/evaluate.py
 The full evaluation writes `precision_recall_results.csv` and `precision_recall_curve.png` to
 `OUTPUT_DIR/sentinel_evaluation_results/<timestamp>/` (by default
 `./results/sentinel_evaluation_results/<timestamp>/`). The smoke test writes no result files. Both
-log to the terminal only.
+log to the terminal only. When the dataset is not found, both print a line that begins with `✗` and
+names the missing folder or file, then exit with status 1.
 
 ## Unit tests
 

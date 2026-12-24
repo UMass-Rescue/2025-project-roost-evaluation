@@ -37,6 +37,8 @@ def setup_logging(test_run_type="test"):
     console_handler.setLevel(logging.WARNING)
     console_formatter = logging.Formatter('%(message)s')
     console_handler.setFormatter(console_formatter)
+    # A record logged with console=False goes to the log file only, for messages already printed
+    console_handler.addFilter(lambda record: getattr(record, "console", True))
 
     logger.addHandler(file_handler)
     logger.addHandler(console_handler)
@@ -72,5 +74,5 @@ def _log_info(msg):
     get_logger().info(msg)
 def _log_warning(msg):
     get_logger().warning(msg)
-def _log_error(msg):
-    get_logger().error(msg)
+def _log_error(msg, console=True):
+    get_logger().error(msg, extra={"console": console})

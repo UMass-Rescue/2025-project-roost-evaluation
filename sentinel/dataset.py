@@ -56,16 +56,17 @@ def _dataset_root() -> Path:
         root = Path(override)
         if not root.exists():
             raise DatasetNotFoundError(
-                f"SENTINEL_DATASET_DIR is set to {root}, but it doesn't exist."
+                f"SENTINEL_DATASET_DIR is set to {root}, but that folder does not exist."
             )
         return root
 
     base = Path(__file__).resolve().parent / "dataset"
     if not base.exists():
         raise DatasetNotFoundError(
-            f"No dataset found at {base}. This dataset is private and not shipped "
-            f"in this repo -- clone it there yourself, or set SENTINEL_DATASET_DIR "
-            f"to point at it directly. See sentinel/README.md."
+            f"No dataset found at {base}. The dataset is private and is not part of this "
+            f"repository; access is granted on request from the ROOST team. Place the dataset "
+            f"folder inside {base}, or set SENTINEL_DATASET_DIR to the folder that contains its "
+            f"{MANIFEST_FILENAME}. See sentinel/README.md."
         )
 
     candidates = [

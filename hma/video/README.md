@@ -22,30 +22,40 @@ flowchart LR
     E[A video as the query] --> F[Look up each of its frames]
     D --> F
     F --> G["Group the matched frames by video"]
-    G --> H["Rank by the summed closeness of the frames:<br/>mAP and precision/recall<br/>(same series = right answer)"]
+    G --> H["Rank by the summed closeness of the frames:<br/>mAP and precision/recall<br/>(a video of the same series is a correct match)"]
 ```
 
 ## Quick start
 
-Start HMA first (the root [README.md](../../README.md)'s Quick Start). Each run **resets HMA's
+Start HMA first ([Start the services](../../README.md#start-the-services) in the root README). Each run **resets HMA's
 database**, as the image evaluation does, so it replaces whatever other evaluations left in it.
-HMA is reached over plain HTTP and receives the frames as images, so keep it on localhost or the
-Docker network.
+HMA is reached over plain HTTP and receives the frames as images, and Docker Compose publishes its
+port on every network interface of the host, so start it only on a trusted network
+([Prerequisites](../../README.md#prerequisites)).
 
 ```bash
-make video-smoke-test         # about 1 minute, no dataset needed: see "Smoke test" below
-make fetch-video-dataset      # once: the series dataset, about 550 MB, at a pinned commit
-make run-video-evaluation     # the full evaluation, about 4 minutes on the series dataset
+make video-smoke-test         # the smoke test, on generated clips: see "Smoke test" below
+make fetch-video-dataset      # once: the series dataset at a pinned commit
+make run-video-evaluation     # the full evaluation on the series dataset
 ```
 
-The same in Docker, which already sees the repo (and so the dataset) at `/build`:
+Run in Docker on an Apple M2 Max with the default CPU build, the smoke test took approximately 1
+minute and the full evaluation approximately 3 minutes. Under the same conditions, with the pinned
+HMA and CLIP versions, the pinned dataset commit and the default settings, the full evaluation of
+the series dataset reports a retrieval mAP@1 of 0.891 and mAP@5 of 0.722, a pairwise mAP@1 of 0.995,
+and a Match precision and recall of 0.989 and 0.686 at the frame distance 0.10 and of 0.806 and
+0.871 at 0.15 ([docs/EVALUATION_DESCRIPTION.md](docs/EVALUATION_DESCRIPTION.md) defines these
+metrics). These values serve as a reference for checking a new setup. The dataset's download and
+disk sizes are listed in [Datasets](../../README.md#datasets).
+
+The same in Docker, where the repository (and so the dataset) is mounted at `/build`:
 
 ```bash
 docker compose run --rm evaluation python hma/video/smoke_test.py
 docker compose run --rm evaluation python hma/video/evaluate.py
 ```
 
-Results are written to `results/evaluation_results/<timestamp>/` (`OUTPUT_DIR` changes the root)
+Results are written to `results/evaluation_results/<timestamp>/` (`OUTPUT_DIR` selects the root folder)
 and the log to `results/test_run_logs/`. To point the evaluation at another folder of series
 folders, set `VIDEO_INPUT_DIR` to it (a series is a subfolder with at least two videos); in Docker,
 the folder lies inside the repository folder and is given under `/build`, for example
@@ -55,9 +65,9 @@ the folder lies inside the repository folder and is given under `/build`, for ex
 
 [smoke_test.py](smoke_test.py) writes 12 generated clips ([sample_videos.py](sample_videos.py): four
 series of three clips, the same files every time), runs the whole evaluation on them, and checks
-that every result file exists and that the first hit of every query is right. It prints the
-commands that reproduce it, and exits non-zero if a check fails. Expect
-`✓ Video smoke test passed: 12 videos, 24 frames`. The generated clips are in
+that every result file exists and that the first video returned for every query belongs to the
+query's series. It prints the commands that reproduce it, and exits with a nonzero status if a check
+fails. A passing run ends with `✓ Video smoke test passed: 12 videos, 24 frames`. The generated clips are in
 `results/video_smoke_samples/`, which can be deleted afterwards; to write them elsewhere run
 `python -m hma.video.sample_videos <folder>`.
 
@@ -83,9 +93,11 @@ commands that reproduce it, and exits non-zero if a check fails. Expect
 
 ## Unit tests
 
-The tests generate small synthetic videos on the fly, so they need no dataset:
+The tests generate small synthetic videos while they run, so they need no dataset. To run only the
+video tests in the local virtual environment:
 
 ```bash
-pip install -r hma/requirements-dev.txt
-PYTHONPATH=. python -m pytest hma/unit_tests/ -k video -v
+make create-env
+.venv/bin/pip install -r hma/requirements-dev.txt
+PYTHONPATH=. .venv/bin/python -m pytest hma/unit_tests/ -k video -v
 ```

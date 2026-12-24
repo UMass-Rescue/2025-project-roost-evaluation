@@ -103,9 +103,10 @@ docker compose run --rm -e EVAL_MODE=test \
   evaluation
 ```
 
-Before uploading any image, the run checks the series. When the image folder does not exist, when a
-series in the labels file holds fewer than two images, or when the labels file names an image that is
-not in the image folder, the run prints a line that begins with `✗ Cannot use the labels` and exits
+Before uploading any image, the run checks the image folder and the series. When the image folder
+does not exist, the run prints `✗ The image folder ... does not exist.` and exits with status 1. When
+a series in the labels file holds fewer than two images, or when the labels file names an image that
+is not in the image folder, the run prints a line that begins with `✗ Cannot use the labels` and exits
 with status 1.
 
 ### Labels file

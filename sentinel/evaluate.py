@@ -22,13 +22,14 @@ Run via (from the repo root, inside the evaluation container):
 
 import logging
 import os
+import sys
 import time
 from pathlib import Path
 from typing import List, Optional, Tuple
 
 import requests
 
-from sentinel.dataset import Conversation, load_10l_eval_set, stage_1l_banks
+from sentinel.dataset import Conversation, DatasetNotFoundError, load_10l_eval_set, stage_1l_banks
 from sentinel.metrics import compute_precision_recall
 
 SENTINEL_HOST = os.getenv("SENTINEL_HOST", "localhost")
@@ -236,10 +237,14 @@ def run_full_evaluation() -> None:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
     eval_mode = os.environ.get("EVAL_MODE", "smoke")
-    if eval_mode == "smoke":
-        run_smoke_test()
-    else:
-        run_full_evaluation()
+    try:
+        if eval_mode == "smoke":
+            run_smoke_test()
+        else:
+            run_full_evaluation()
+    except DatasetNotFoundError as e:
+        print(f"✗ {e}")
+        sys.exit(1)
 
 
 if __name__ == "__main__":

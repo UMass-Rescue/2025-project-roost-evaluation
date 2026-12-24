@@ -203,3 +203,17 @@ def test_score_params_min_score_can_be_explicitly_zero(monkeypatch):
 
     assert module.MIN_SCORE_TO_CONSIDER == 0.0
     assert "0.0" in module._score_params_description()
+
+
+@pytest.mark.parametrize("eval_mode", ["smoke", "test"])
+def test_main_without_the_dataset_prints_one_line_and_exits_1(monkeypatch, capsys, tmp_path, eval_mode):
+    from sentinel import evaluate
+
+    monkeypatch.setenv("EVAL_MODE", eval_mode)
+    monkeypatch.setenv("SENTINEL_DATASET_DIR", str(tmp_path / "missing"))
+    monkeypatch.setenv("SENTINEL_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(evaluate, "SentinelEvaluator", MagicMock())
+    with pytest.raises(SystemExit) as stopped:
+        evaluate.main()
+    assert stopped.value.code == 1
+    assert "✗ SENTINEL_DATASET_DIR is set to" in capsys.readouterr().out
